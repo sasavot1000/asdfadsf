@@ -1,21 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Chess.com Local Analysis",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Локальный анализ позиции на chess.com с Stockfish WASM.",
-  "permissions": [],
-  "host_permissions": [],
+  "permissions": ["offscreen", "tabs"],
+  "host_permissions": ["https://www.chess.com/*", "https://chess.com/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
       "matches": ["https://www.chess.com/*", "https://chess.com/*"],
       "js": ["content.js"],
       "run_at": "document_idle"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["engine/*"],
-      "matches": ["https://www.chess.com/*", "https://chess.com/*"]
     }
   ],
   "content_security_policy": {

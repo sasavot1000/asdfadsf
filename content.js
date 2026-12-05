@@ -41,7 +41,13 @@
   $('#count').value = String(settings.lines);
   $('#showEval').checked = settings.showEval;
   panel.classList.toggle('hidden', !settings.enabled);
-  let boardEl = null, lastPosition = '', currentFen = '', selectedTurn = null, manualPosition = '', lastPiecesKey = '', worker = null, engineReady = false, pendingFen = '';
+  let boardEl = null, lastPosition = '', currentFen = '', selectedTurn = null, manualPosition = '', lastPiecesKey = '', currentRequestId = '', requestSequence = 0;
+  chrome.runtime.onMessage.addListener(message => {
+    if (message?.type !== 'analysis-result') return;
+    if (message.requestId !== currentRequestId || message.fen !== currentFen) return;
+    if (message.error) { setStatus(`Ошибка Stockfish: ${message.error}`); return; }
+    if (message.line) onEngineMessage(message.line);
+  });
   let latestLines = [], scanTimer = 0;
 
   function persist() { try { localStorage.setItem('localChessAnalysis', JSON.stringify(settings)); } catch {} }
@@ -164,12 +170,12 @@
     boardEl = findBoard();
     if (!boardEl) { setStatus('Ищу шахматную доску…'); return; }
     const pieces = readPieces(boardEl);
-    if (!isPlausible(pieces)) { setStatus('Не удалось надёжно прочитать фигуры с доски.'); return; }
+    if (!isPlausible(pieces)) { currentFen = ''; lastPosition = ''; currentRequestId = ''; latestLines = []; renderLines(); arrows.replaceChildren(); setStatus('Не удалось надёжно прочитать фигуры с доски.'); return; }
     const piecesKey = [...pieces].sort(([a],[b]) => a.localeCompare(b)).map(([sq,p]) => `${sq}${p}`).join(',');
     if (manualPosition && manualPosition !== piecesKey) { selectedTurn = null; manualPosition = ''; }
     lastPiecesKey = piecesKey;
     const turn = readTurn(boardEl) || selectedTurn;
-    if (!turn) { currentFen = ''; turnEl.classList.remove('hidden'); setStatus('Не определён ход — выберите, кто ходит.'); return; }
+    if (!turn) { currentFen = ''; lastPosition = ''; currentRequestId = ''; latestLines = []; renderLines(); arrows.replaceChildren(); turnEl.classList.remove('hidden'); setStatus('Не определён ход — выберите, кто ходит.'); return; }
     turnEl.classList.add('hidden');
     const fen = toFen(pieces, turn);
     if (fen === lastPosition) { positionArrows(); return; }
@@ -177,35 +183,24 @@
     setStatus(`Позиция прочитана · ${turn === 'w' ? 'White' : 'Black'} to move · анализ…`);
     analyze(fen);
   }
-  function ensureWorker() {
-    if (worker) return;
-    try {
-      worker = new Worker(chrome.runtime.getURL('engine/stockfish-19-lite-single.js'));
-      worker.onmessage = e => onEngineMessage(String(e.data || ''));
-      worker.onerror = e => { setStatus(`Ошибка Stockfish: ${e.message || 'не удалось запустить WASM'}`); };
-      worker.postMessage('uci');
-    } catch (e) { setStatus(`Не удалось запустить Stockfish: ${e.message}`); }
-  }
   function analyze(fen) {
     if (!fen) return;
-    ensureWorker(); if (!worker) return;
-    latestLines = []; renderLines();
-    pendingFen = fen;
-    if (!engineReady) { setStatus('Загружается локальный Stockfish…'); return; }
-    startAnalysis(fen);
-  }
-  function startAnalysis(fen) {
-    if (!worker || !engineReady) return;
-    pendingFen = '';
-    worker.postMessage('stop');
-    worker.postMessage(`setoption name MultiPV value ${settings.lines}`);
-    worker.postMessage(`position fen ${fen}`);
-    worker.postMessage(`go depth ${settings.depth}`);
-    setStatus('Stockfish анализирует…');
+    latestLines = []; renderLines(); arrows.replaceChildren();
+    currentRequestId = `${Date.now()}-${++requestSequence}`;
+    const requestId = currentRequestId;
+    setStatus('Запуск локального Stockfish…');
+    chrome.runtime.sendMessage({
+      type: 'analyze-position', requestId, fen,
+      depth: settings.depth, lines: settings.lines
+    }).then(response => {
+      if (requestId !== currentRequestId) return;
+      if (!response?.ok) setStatus(`Ошибка Stockfish: ${response?.error || 'не удалось запустить анализ'}`);
+      else setStatus('Stockfish анализирует…');
+    }).catch(error => {
+      if (requestId === currentRequestId) setStatus(`Ошибка связи с движком: ${error.message}`);
+    });
   }
   function onEngineMessage(msg) {
-    if (msg === 'uciok') { worker.postMessage('setoption name Threads value 1'); worker.postMessage('setoption name Hash value 32'); worker.postMessage('isready'); return; }
-    if (msg === 'readyok') { engineReady = true; if (pendingFen) startAnalysis(pendingFen); return; }
     if (msg.startsWith('info ')) {
       const depth = Number(msg.match(/\bdepth (\d+)/)?.[1] || 0);
       const multipv = Number(msg.match(/\bmultipv (\d+)/)?.[1] || 1);
