@@ -63,12 +63,14 @@
 
   function handleEngineLine(session, message) {
     if (message === 'uciok') {
+      console.info('[Chess Analysis Relay] Stockfish UCI handshake complete for tab', session.tabId);
       session.worker.postMessage('setoption name Threads value 1');
       session.worker.postMessage('setoption name Hash value 32');
       session.worker.postMessage('isready');
       return;
     }
     if (message === 'readyok') {
+      console.info('[Chess Analysis Relay] Stockfish ready for tab', session.tabId);
       session.ready = true;
       if (session.pending) start(session, session.pending);
       return;
@@ -78,6 +80,7 @@
       return;
     }
     if (message.startsWith('bestmove') && session.active) {
+      console.info('[Chess Analysis Relay] Stockfish search completed:', { tabId: session.tabId, requestId: session.active.requestId, bestmove: message });
       session.active = null;
       if (session.pending) start(session, session.pending);
     }
@@ -118,6 +121,7 @@
       lines: Math.max(1, Math.min(3, Number(message.lines) || 3))
     };
     session.pending = request;
+    console.info('[Chess Analysis Relay] Offscreen accepted position for Stockfish:', { tabId, requestId: request.requestId, depth: request.depth, lines: request.lines, fen: request.fen });
     if (session.active) session.worker.postMessage('stop');
     else if (session.ready) start(session, request);
   }

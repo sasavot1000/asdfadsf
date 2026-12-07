@@ -58,9 +58,11 @@ engine/                        Stockfish.js/WASM и лицензия
 ## Если телефон не получает позицию
 
 1. В popup нажмите **Сохранить и проверить**: он проверяет `/api/state` и просит Chrome разрешить локальный HTTP-origin.
-2. Откройте DevTools Chess.com → Console и выберите execution context расширения/content script. При изменении позиции должны появляться логи `[Chess Analysis Relay] Position changed` и `Background acknowledgement`.
-3. В `chrome://extensions` откройте **Service worker → Inspect**. Ищите `Configured server URL`, `POST .../api/position accepted` и затем `/api/analysis accepted`.
-4. В терминале с `server.py` сначала должна появиться строка `[POSITION]`, затем `[ANALYSIS]`. На телефоне статус проходит `Ждём данные от расширения…` → `Позиция получена · ждём ответ Stockfish…` → `Данные получены`.
+2. Откройте DevTools Chess.com → Console и выберите execution context расширения/content script. При изменении позиции должны появляться логи `[Chess Analysis Relay] Position changed` и `Analysis request acknowledgement`.
+3. В `chrome://extensions` откройте **Service worker → Inspect**. Ищите `Configured server URL`, `POST .../api/position accepted`, `Stockfish info received` и затем `POST .../api/analysis accepted`.
+4. В терминале с `server.py` сначала должны появиться `[POSITION]`, затем `[ANALYSIS POST BODY]` и `[ANALYSIS] received`. Отключение телефона от SSE больше не должно печатать traceback. На телефоне показывается время последних данных и статусы `Ждём данные от расширения…` → `Позиция получена · ждём ответ Stockfish…` → `Данные анализа получены`. `/api/state` возвращает актуальные `position` и `analysis`; SSE шлёт события `position` и `analysis`.
+
+Content script передаёт только позицию (FEN) background service worker-у; Stockfish запускается в Offscreen. Поэтому консоль content script подтверждает попытку передать позицию/запрос анализа, а логи результата движка и POST с анализом находятся в **Service worker → Inspect**.
 
 Если content log отсутствует — расширение не нашло DOM-доску/фигуры. Если content log есть, но background сообщает `POST .../api/position failed` — проверьте URL popup, разрешение Chrome, firewall и Wi-Fi. Если сервер печатает `[POSITION]`, но не `[ANALYSIS]` — смотрите ошибки Stockfish в Offscreen/Service Worker Inspect. Если сервер печатает оба события, а телефон нет — обновите страницу телефона и проверьте `/api/events` и сеть.
 

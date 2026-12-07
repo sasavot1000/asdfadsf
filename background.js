@@ -98,6 +98,7 @@ function enqueuePost(context, endpoint, payload) {
   }).catch(error => {
     console.error(`[Chess Analysis Relay] POST ${endpoint} failed:`, error.message);
   });
+  return serverSendChain;
 }
 
 async function startPosition(message, sender) {
@@ -111,25 +112,39 @@ async function startPosition(message, sender) {
 
   const config = await getConfiguration();
   console.info('[Chess Analysis Relay] Configured server URL:', config.serverUrl);
-  const phonePrefs = await readPhonePreferences(config.serverUrl);
-  if (latestPositionRequests.get(tabId) !== requestId) return { ok: true, stale: true };
-  const playerColor = ['white','black'].includes(phonePrefs.playerColor) ? phonePrefs.playerColor : config.playerColor;
-  await chrome.storage.local.set({ relayPlayerColor: playerColor });
-  const sideToMove = ['w','b'].includes(phonePrefs.sideToMove) ? phonePrefs.sideToMove : (message.sideToMove === 'b' ? 'b' : 'w');
-  const effectiveFen = withSideToMove(fen, sideToMove);
+  // Post the newly observed FEN before any network preference lookup or engine work.
+  // This makes the server/phone path observable even when either later stage stalls.
   const context = {
-    tabId, requestId, sourceFen: fen, fen: effectiveFen, sideToMove,
-    serverUrl: config.serverUrl, playerColor, depth: config.depth, lines: config.lines,
+    tabId, requestId, sourceFen: fen, fen,
+    sideToMove: message.sideToMove === 'b' ? 'b' : 'w',
+    serverUrl: config.serverUrl, playerColor: config.playerColor,
+    depth: config.depth, lines: config.lines,
     revisions: new Map(), revision: 0, sendChain: Promise.resolve()
   };
   activeJobs.set(tabId, context);
-
-  // This marker is deliberately sent before Stockfish starts: it proves the
-  // content -> background -> server path even if WASM is slow or fails to load.
-  enqueuePost(context, '/api/position', {
+  await enqueuePost(context, '/api/position', {
     fen: context.fen, sideToMove: context.sideToMove, playerColor: context.playerColor,
     requestId: context.requestId, status: 'waiting-for-engine'
   });
+  if (latestPositionRequests.get(tabId) !== requestId || activeJobs.get(tabId) !== context) return { ok: true, stale: true };
+
+  const phonePrefs = await readPhonePreferences(config.serverUrl);
+  if (latestPositionRequests.get(tabId) !== requestId || activeJobs.get(tabId) !== context) return { ok: true, stale: true };
+  const playerColor = ['white','black'].includes(phonePrefs.playerColor) ? phonePrefs.playerColor : config.playerColor;
+  const sideToMove = ['w','b'].includes(phonePrefs.sideToMove) ? phonePrefs.sideToMove : context.sideToMove;
+  await chrome.storage.local.set({ relayPlayerColor: playerColor });
+  const preferencesChangedPosition = playerColor !== context.playerColor || sideToMove !== context.sideToMove;
+  context.playerColor = playerColor;
+  context.sideToMove = sideToMove;
+  context.fen = withSideToMove(context.sourceFen, sideToMove);
+  if (preferencesChangedPosition) {
+    // Replace the provisional marker with the exact preferences used by Stockfish.
+    enqueuePost(context, '/api/position', {
+      fen: context.fen, sideToMove: context.sideToMove, playerColor: context.playerColor,
+      requestId: context.requestId, status: 'waiting-for-engine'
+    });
+  }
+
   let engineAck;
   try {
     await sendOffscreen({ type: 'configure-server', serverUrl: config.serverUrl });

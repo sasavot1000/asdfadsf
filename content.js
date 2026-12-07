@@ -208,12 +208,12 @@
       sideToMove,
       orientation
     };
-    console.log('[Chess Analysis Relay] Position changed; sending to extension background.', {
+    console.log('[Chess Analysis Relay] Position changed; sending analysis request to background.', {
       requestId: request.requestId, sideToMove, orientation, fen
     });
     chrome.runtime.sendMessage(request).then(response => {
-      console.log('[Chess Analysis Relay] Background acknowledgement:', response || '(no response)');
-      if (response?.error) console.error('[Chess Analysis Relay] Background rejected position:', response.error);
+      console.log('[Chess Analysis Relay] Analysis request acknowledgement:', response || '(no response)');
+      if (response?.ok === false || response?.error) console.error('[Chess Analysis Relay] Analysis request was rejected:', response.error || 'unknown background error');
     }).catch(error => {
       console.error('[Chess Analysis Relay] Could not message background:', error.message);
     });

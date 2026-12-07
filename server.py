@@ -6,6 +6,7 @@ import argparse
 import json
 import queue
 import re
+import sys
 import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -99,13 +100,31 @@ class RelayState:
 STATE = RelayState()
 
 
+class RelayHTTPServer(ThreadingHTTPServer):
+    """Suppress expected errors when a client closes a long-lived HTTP connection."""
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        error = sys.exc_info()[1]
+        if isinstance(error, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            return
+        super().handle_error(request, client_address)
+
+
 class RelayHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "ChessAnalysisRelay/2.0"
+    server_version = "ChessAnalysisRelay/2.2"
+
+    def handle(self) -> None:
+        # BaseHTTPRequestHandler can otherwise emit a traceback if a phone/browser
+        # closes an SSE socket while headers or a heartbeat are being written.
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return
 
     def log_message(self, _format: str, *args: Any) -> None:
-        # Keep console logs concise and avoid printing FEN/analysis payloads.
-        print(f"[{self.log_date_time_string()}] {self.command} {self.path.split('?')[0]}")
+        # Keep request-line logs concise; accepted analysis payloads are logged below.
+        print(f"[{self.log_date_time_string()}] {self.command} {self.path.split('?')[0]}", flush=True)
 
     def end_headers(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -170,12 +189,6 @@ class RelayHandler(BaseHTTPRequestHandler):
 
     def stream_events(self) -> None:
         client = STATE.subscribe()
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Transfer-Encoding", "chunked")
-        self.send_header("Connection", "keep-alive")
-        self.send_header("X-Accel-Buffering", "no")
-        self.end_headers()
 
         def write_chunk(payload: bytes) -> None:
             self.wfile.write(f"{len(payload):X}\r\n".encode("ascii"))
@@ -184,6 +197,12 @@ class RelayHandler(BaseHTTPRequestHandler):
             self.wfile.flush()
 
         try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Connection", "keep-alive")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
             write_chunk(b": connected\n\n")
             snapshot = json.dumps(STATE.snapshot(), ensure_ascii=False)
             write_chunk(f"data: {snapshot}\n\n".encode("utf-8"))
@@ -194,8 +213,10 @@ class RelayHandler(BaseHTTPRequestHandler):
                     write_chunk(f"data: {payload}\n\n".encode("utf-8"))
                 except queue.Empty:
                     write_chunk(b": heartbeat\n\n")
-        except (BrokenPipeError, ConnectionResetError, OSError):
-            pass
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            # Browsers routinely close EventSource streams during refresh/sleep.
+            # This is not a server fault; unregister and keep the HTTP server alive.
+            return
         finally:
             STATE.unsubscribe(client)
 
@@ -206,6 +227,9 @@ class RelayHandler(BaseHTTPRequestHandler):
         except (ValueError, json.JSONDecodeError) as error:
             self.send_json({"ok": False, "error": str(error)}, 400)
             return
+
+        if path in ("/api/analysis", "/api/analyze"):
+            print(f"[ANALYSIS POST BODY] {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}", flush=True)
 
         if path == "/api/position":
             fen = str(data.get("fen", ""))
@@ -255,7 +279,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": True})
             return
 
-        if path != "/api/analysis":
+        if path not in ("/api/analysis", "/api/analyze"):
             self.send_error(404, "Not found")
             return
         if data.get("error"):
@@ -321,7 +345,7 @@ def main() -> None:
     parser.add_argument("--host", default="0.0.0.0", help="Bind address (default: 0.0.0.0 for LAN access).")
     parser.add_argument("--port", type=int, default=8000, help="HTTP port (default: 8000).")
     args = parser.parse_args()
-    server = ThreadingHTTPServer((args.host, args.port), RelayHandler)
+    server = RelayHTTPServer((args.host, args.port), RelayHandler)
     server.daemon_threads = True
     print(f"Chess Analysis Relay available at http://{args.host}:{args.port}")
     print("Use the computer's LAN IP (not localhost) on your phone. Ctrl+C stops the server.")
