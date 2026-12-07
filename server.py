@@ -112,7 +112,7 @@ class RelayHTTPServer(ThreadingHTTPServer):
 
 class RelayHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "ChessAnalysisRelay/2.5"
+    server_version = "ChessAnalysisRelay/2.6"
 
     def handle(self) -> None:
         # BaseHTTPRequestHandler can otherwise emit a traceback if a phone/browser
@@ -153,8 +153,15 @@ class RelayHandler(BaseHTTPRequestHandler):
         return value
 
     def do_OPTIONS(self) -> None:  # noqa: N802
-        if self.headers.get("Access-Control-Request-Private-Network", "").lower() == "true":
-            print(f"[CORS PREFLIGHT] Private Network Access allowed for {self.headers.get('Origin', '(unknown origin)')}", flush=True)
+        private_network = self.headers.get("Access-Control-Request-Private-Network", "").lower() == "true"
+        print(
+            "[CORS PREFLIGHT] "
+            f"path={urlsplit(self.path).path} origin={self.headers.get('Origin', '(unknown origin)')} "
+            f"method={self.headers.get('Access-Control-Request-Method', '(unspecified)')} "
+            f"private_network={private_network} "
+            f"request_headers={self.headers.get('Access-Control-Request-Headers', '(none)')}",
+            flush=True
+        )
         self.send_response(204)
         self.send_header("Content-Length", "0")
         self.end_headers()
