@@ -1,8 +1,12 @@
 // Silent Chess.com DOM bridge. It never adds DOM nodes, styles, panels or arrows.
 (() => {
   'use strict';
-  if (window.__chessLocalRelayLoaded) return;
+  if (window.__chessLocalRelayLoaded) {
+    console.debug('[Chess Analysis Relay] Content script already active in this frame.');
+    return;
+  }
   window.__chessLocalRelayLoaded = true;
+  console.info('[Chess Analysis Relay] Content script injected:', location.href);
 
   let activeBoard = null;
   let lastFen = '';
@@ -13,56 +17,88 @@
   let preferencesReady = false;
   let preferredPlayerColor = 'white';
   let lastDiagnosticAt = 0;
+  let lastObserverLogAt = 0;
+  let lastScanLogAt = 0;
   const observedShadowRoots = new WeakSet();
+  const boardSelector = 'wc-chess-board, chess-board, .board, .board-layout-chessboard, [class*="chessboard"]';
   const observerOptions = {
-    subtree: true, childList: true, attributes: true,
-    attributeFilter: ['class', 'data-square', 'data-turn', 'data-orientation', 'data-game-id', 'aria-label']
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+    // Chess.com often changes piece placement through inline transforms/styles.
+    attributeFilter: ['class', 'style', 'transform', 'data-square', 'data-coord', 'square', 'data-piece', 'data-turn', 'data-orientation', 'data-game-id', 'aria-label']
   };
-  const observer = new MutationObserver(() => {
+
+  function scheduleScan(reason) {
     clearTimeout(timer);
-    timer = setTimeout(scan, 100);
+    timer = setTimeout(() => scan(reason), 90);
+  }
+
+  const observer = new MutationObserver(records => {
+    const now = Date.now();
+    if (now - lastObserverLogAt > 1200) {
+      const attributes = records.filter(record => record.type === 'attributes').length;
+      const children = records.filter(record => record.type === 'childList').length;
+      console.log('[Chess Analysis Relay] MutationObserver fired; scheduling board scan.', {
+        records: records.length, attributes, childLists: children
+      });
+      lastObserverLogAt = now;
+    }
+    for (const record of records) {
+      for (const node of record.addedNodes || []) {
+        if (node.nodeType === Node.ELEMENT_NODE) observeShadowRoots(node);
+      }
+    }
+    scheduleScan('mutation');
   });
 
-  function diagnostic(message) {
+  function diagnostic(message, detail) {
     const now = Date.now();
-    if (now - lastDiagnosticAt > 5000) {
-      console.warn('[Chess Analysis Relay]', message);
+    if (now - lastDiagnosticAt > 3000) {
+      console.warn('[Chess Analysis Relay] DOM scan:', message, detail || '');
       lastDiagnosticAt = now;
     }
   }
 
-  function findBoard() {
-    const boards = [...document.querySelectorAll('wc-chess-board, chess-board, .board, .board-layout-chessboard, [class*="chessboard"]')];
-    return boards.filter(board => {
-      const rect = board.getBoundingClientRect();
-      return rect.width > 120 && rect.height > 120;
-    }).sort((a, b) => pieceElements(b).length - pieceElements(a).length)[0] || null;
-  }
-
   function deepQueryAll(root, selector) {
     const found = new Set(root.querySelectorAll(selector));
-    if (root.shadowRoot) for (const element of deepQueryAll(root.shadowRoot, selector)) found.add(element);
+    if (root.shadowRoot) {
+      for (const element of deepQueryAll(root.shadowRoot, selector)) found.add(element);
+    }
     for (const element of root.querySelectorAll('*')) {
-      if (element.shadowRoot) for (const nested of deepQueryAll(element.shadowRoot, selector)) found.add(nested);
+      if (element.shadowRoot) {
+        for (const nested of deepQueryAll(element.shadowRoot, selector)) found.add(nested);
+      }
     }
     return [...found];
   }
 
   function observeShadowRoots(root) {
-    if (root.shadowRoot && !observedShadowRoots.has(root.shadowRoot)) {
-      observedShadowRoots.add(root.shadowRoot);
-      observer.observe(root.shadowRoot, observerOptions);
-    }
-    for (const element of root.querySelectorAll('*')) {
-      if (element.shadowRoot && !observedShadowRoots.has(element.shadowRoot)) {
-        observedShadowRoots.add(element.shadowRoot);
-        observer.observe(element.shadowRoot, observerOptions);
-      }
+    const elements = [];
+    if (root.nodeType === Node.ELEMENT_NODE) elements.push(root);
+    if (root.querySelectorAll) elements.push(...root.querySelectorAll('*'));
+    for (const element of elements) {
+      const shadow = element.shadowRoot;
+      if (!shadow || observedShadowRoots.has(shadow)) continue;
+      observedShadowRoots.add(shadow);
+      observer.observe(shadow, observerOptions);
+      console.info('[Chess Analysis Relay] Watching open ShadowRoot:', element.tagName.toLowerCase());
+      observeShadowRoots(shadow);
     }
   }
 
+  function findBoard() {
+    const boards = deepQueryAll(document, boardSelector);
+    const visibleBoards = boards.filter(board => {
+      const rect = board.getBoundingClientRect();
+      return rect.width > 120 && rect.height > 120;
+    });
+    return visibleBoards.sort((a, b) => pieceElements(b).length - pieceElements(a).length)[0] || null;
+  }
+
   function pieceElements(root) {
-    return deepQueryAll(root, '.piece');
+    return deepQueryAll(root, '.piece, wc-chess-piece, [data-piece]');
   }
 
   function pieceCode(element) {
@@ -71,8 +107,16 @@
       const match = token.match(/^([wb])([prnbqk])$/i);
       if (match) return `${match[1].toLowerCase()}${match[2].toLowerCase()}`;
     }
-    const match = (element.getAttribute('data-piece') || '').match(/^([wb])([prnbqk])$/i);
-    return match ? `${match[1].toLowerCase()}${match[2].toLowerCase()}` : null;
+    const dataPiece = (element.getAttribute('data-piece') || '').trim();
+    let match = dataPiece.match(/^([wb])([prnbqk])$/i);
+    if (match) return `${match[1].toLowerCase()}${match[2].toLowerCase()}`;
+
+    const semantic = `${element.getAttribute('data-piece') || ''} ${element.getAttribute('aria-label') || ''} ${className}`.toLowerCase();
+    const color = /\b(?:white|w)\b/.test(semantic) ? 'w' : /\b(?:black|b)\b/.test(semantic) ? 'b' : '';
+    const typeMatch = semantic.match(/\b(king|queen|rook|bishop|knight|pawn|[kqrbnp])\b/);
+    const types = { king: 'k', queen: 'q', rook: 'r', bishop: 'b', knight: 'n', pawn: 'p' };
+    if (color && typeMatch) return color + (types[typeMatch[1]] || typeMatch[1]);
+    return null;
   }
 
   function boardIsBlackBottom(board) {
@@ -104,8 +148,6 @@
       }
     }
 
-    // Piece distribution is a useful fallback in opening positions when Chess.com
-    // omits orientation metadata and coordinate labels.
     let whiteLower = 0, whiteUpper = 0, blackLower = 0, blackUpper = 0;
     for (const element of pieceElements(board)) {
       const code = pieceCode(element), rect = element.getBoundingClientRect();
@@ -168,7 +210,7 @@
       if (/white[-_ ]?(to[-_ ]?move|turn)|white.*active/.test(text)) return 'w';
       if (/black[-_ ]?(to[-_ ]?move|turn)|black.*active/.test(text)) return 'b';
     }
-    for (const element of document.querySelectorAll('[class*="clock"],[class*="player"],[data-cy*="clock"]')) {
+    for (const element of deepQueryAll(document, '[class*="clock"],[class*="player"],[data-cy*="clock"]')) {
       const classes = typeof element.className === 'string' ? element.className : element.className?.baseVal || '';
       const text = `${classes} ${element.getAttribute('aria-label') || ''}`.toLowerCase();
       if (/active|turn/.test(text)) {
@@ -176,7 +218,7 @@
         if (/white|light/.test(text)) return 'w';
       }
     }
-    const moveNodes = [...document.querySelectorAll('.move-text-component,[data-ply]')];
+    const moveNodes = deepQueryAll(document, '.move-text-component,[data-ply]');
     if (moveNodes.length) return moveNodes.length % 2 ? 'b' : 'w';
     return null;
   }
@@ -196,7 +238,6 @@
       if (empty) row += empty;
       rows.push(row);
     }
-    // Castling and en-passant rights are not reliably exposed by the visual DOM.
     return `${rows.join('/')} ${sideToMove} - - 0 1`;
   }
 
@@ -208,26 +249,34 @@
       sideToMove,
       orientation
     };
-    console.log('[Chess Analysis Relay] Position changed; sending analysis request to background.', {
-      requestId: request.requestId, sideToMove, orientation, fen
-    });
+    console.log('[Chess Analysis Relay] Position/FEN changed; attempting to send to extension background:', request);
     chrome.runtime.sendMessage(request).then(response => {
-      console.log('[Chess Analysis Relay] Analysis request acknowledgement:', response || '(no response)');
-      if (response?.ok === false || response?.error) console.error('[Chess Analysis Relay] Analysis request was rejected:', response.error || 'unknown background error');
+      console.log('[Chess Analysis Relay] Background response for position/analysis request:', response || '(no response)');
+      if (response?.ok === false || response?.error) console.error('[Chess Analysis Relay] Background rejected request:', response.error || 'unknown error');
     }).catch(error => {
-      console.error('[Chess Analysis Relay] Could not message background:', error.message);
+      console.error('[Chess Analysis Relay] Extension messaging failed before server POST:', error?.message || error);
     });
   }
 
-  function scan() {
-    if (!preferencesReady) return;
+  function scan(reason = 'manual') {
+    if (!preferencesReady) {
+      diagnostic('scan delayed until extension preferences are loaded', { reason });
+      return;
+    }
     activeBoard = findBoard();
-    if (!activeBoard) { diagnostic('Chess.com board selector found no visible board.'); return; }
+    if (!activeBoard) {
+      diagnostic('no visible Chess.com board element found', { reason, selector: boardSelector });
+      return;
+    }
     observeShadowRoots(activeBoard);
     const blackBottom = boardIsBlackBottom(activeBoard);
     const pieces = readPieces(activeBoard, blackBottom);
+    const kings = [...pieces.values()].filter(piece => piece === 'wk' || piece === 'bk');
     if (!validPosition(pieces)) {
-      diagnostic(`Board found, but DOM parser rejected position (${pieces.size} occupied squares; expected both kings).`);
+      diagnostic('board found, but parsed piece position is invalid', {
+        reason, tag: activeBoard.tagName, classes: activeBoard.className?.toString?.(),
+        pieceElements: pieceElements(activeBoard).length, parsedSquares: pieces.size, kings
+      });
       return;
     }
 
@@ -238,29 +287,57 @@
       else sideToMove = lastTurn || 'w';
     }
     const fen = toFen(pieces, sideToMove);
+    if (Date.now() - lastScanLogAt > 1500) {
+      console.debug('[Chess Analysis Relay] Board scan succeeded.', {
+        reason, tag: activeBoard.tagName, pieceElements: pieceElements(activeBoard).length,
+        parsedSquares: pieces.size, sideToMove, fenChanged: fen !== lastFen
+      });
+      lastScanLogAt = Date.now();
+    }
     lastPlacement = placement;
     lastTurn = sideToMove;
     if (fen === lastFen) return;
     lastFen = fen;
+    console.log('[Chess Analysis Relay] New position detected; FEN generated:', fen);
     publishPosition(fen, sideToMove, blackBottom ? 'black-bottom' : 'white-bottom');
   }
 
+  console.info('[Chess Analysis Relay] Installing MutationObserver and discovering open ShadowRoots.');
   observer.observe(document.documentElement, observerOptions);
-  window.addEventListener('popstate', () => setTimeout(scan, 100));
-  window.addEventListener('hashchange', () => setTimeout(scan, 100));
+  observeShadowRoots(document);
+  window.addEventListener('popstate', () => scheduleScan('popstate'));
+  window.addEventListener('hashchange', () => scheduleScan('hashchange'));
   window.addEventListener('pagehide', () => chrome.runtime.sendMessage({ type: 'page-dispose' }).catch(() => {}));
+
+  // Watchdog covers site updates that only change layout/transform state or happen
+  // inside a closed/replaced component without a useful mutation notification.
+  setInterval(() => {
+    observeShadowRoots(document);
+    scan('watchdog');
+  }, 1500);
+
+  console.info('[Chess Analysis Relay] Reading extension preferences before first board scan.');
   chrome.storage.local.get({ relayPlayerColor: 'white' }).then(({ relayPlayerColor }) => {
     if (relayPlayerColor === 'white' || relayPlayerColor === 'black') preferredPlayerColor = relayPlayerColor;
-  }).catch(() => {}).finally(() => {
+  }).catch(error => {
+    console.warn('[Chess Analysis Relay] Could not read cached player color:', error?.message || error);
+  }).finally(() => {
     chrome.runtime.sendMessage({ type: 'get-relay-preferences' }).then(preferences => {
       if (preferences?.playerColor === 'white' || preferences?.playerColor === 'black') preferredPlayerColor = preferences.playerColor;
-    }).catch(() => {}).finally(() => { preferencesReady = true; scan(); });
+      console.info('[Chess Analysis Relay] Preferences loaded; initial scan starts now.', preferences || {});
+    }).catch(error => {
+      console.warn('[Chess Analysis Relay] Background preferences request failed; scanning with cached defaults:', error?.message || error);
+    }).finally(() => {
+      preferencesReady = true;
+      scan('initial');
+    });
   });
+
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.relayPlayerColor && ['white','black'].includes(changes.relayPlayerColor.newValue)) {
       preferredPlayerColor = changes.relayPlayerColor.newValue;
       lastPlacement = '';
-      scan();
+      scan('player-color-setting');
     }
   });
 })();

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chess.com Local Analysis Relay",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Локально анализирует позицию и передаёт результат на личную мобильную панель.",
   "permissions": ["offscreen", "storage"],
   "host_permissions": ["https://www.chess.com/*", "https://chess.com/*"],

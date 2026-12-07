@@ -112,7 +112,7 @@ class RelayHTTPServer(ThreadingHTTPServer):
 
 class RelayHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "ChessAnalysisRelay/2.2"
+    server_version = "ChessAnalysisRelay/2.3"
 
     def handle(self) -> None:
         # BaseHTTPRequestHandler can otherwise emit a traceback if a phone/browser
