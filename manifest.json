@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chess.com Supabase Analysis Relay",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Локальный Stockfish для Chess.com с Supabase Realtime мобильной панелью.",
   "permissions": ["offscreen", "storage"],
   "host_permissions": [
