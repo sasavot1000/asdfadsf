@@ -2,10 +2,13 @@ const DEFAULT_SERVER_URL = 'http://192.168.1.100:8000';
 const field = document.getElementById('serverUrl');
 const statusEl = document.getElementById('status');
 const currentUrlEl = document.getElementById('currentUrl');
+const debugEl = document.getElementById('debugDetails');
 
-function setStatus(text, kind = '') {
+function setStatus(text, kind = '', details = '') {
   statusEl.textContent = text;
   statusEl.className = `status ${kind}`.trim();
+  debugEl.textContent = details;
+  debugEl.style.display = details ? 'block' : 'none';
 }
 
 function normalizeUrl(raw) {
@@ -16,6 +19,7 @@ function normalizeUrl(raw) {
   return url;
 }
 
+// Match patterns do not include ports; this permission covers this host on any port.
 function patternFor(url) { return `${url.protocol}//${url.hostname}/*`; }
 
 async function loadSavedUrl() {
@@ -26,33 +30,84 @@ async function loadSavedUrl() {
   console.info('[Chess Analysis Relay] Popup loaded server URL from chrome.storage:', saved);
 }
 
-async function testConnection(serverUrl, requirePermission = true) {
-  if (requirePermission) {
-    const url = normalizeUrl(serverUrl);
-    const allowed = await chrome.permissions.contains({ origins: [patternFor(url)] });
-    if (!allowed) {
-      setStatus('Chrome ещё не разрешил этот адрес. Нажмите «Сохранить URL и разрешить доступ».', 'error');
-      return;
-    }
+async function permissionDiagnostics(originPattern) {
+  const [allowed, all] = await Promise.all([
+    chrome.permissions.contains({ origins: [originPattern] }),
+    chrome.permissions.getAll()
+  ]);
+  return { allowed, grantedOrigins: all.origins || [], manifestOptionalOrigins: chrome.runtime.getManifest().optional_host_permissions || [] };
+}
+
+async function testConnection(serverUrl) {
+  let url;
+  try {
+    url = normalizeUrl(serverUrl);
+  } catch (error) {
+    setStatus(error.message || 'Некорректный URL.', 'error');
+    return;
   }
 
-  setStatus(`Проверяю ${serverUrl}/api/state …`);
-  console.info('[Chess Analysis Relay] Popup testing server URL:', `${serverUrl}/api/state`);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4000);
+  const endpoint = `${url.origin}/api/state`;
+  const originPattern = patternFor(url);
+  let permissions;
   try {
-    const response = await fetch(`${serverUrl}/api/state`, { cache: 'no-store', signal: controller.signal });
-    const state = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(`HTTP ${response.status}: ${state.error || 'server returned an error'}`);
+    permissions = await permissionDiagnostics(originPattern);
+  } catch (error) {
+    setStatus(`Не удалось проверить разрешение Chrome: ${error.message}`, 'error', `URL: ${endpoint}\nPermission pattern: ${originPattern}\nExtension ID: ${chrome.runtime.id}`);
+    console.error('[Chess Analysis Relay] Permission inspection failed:', error);
+    return;
+  }
+  const diagnostic = [
+    `URL: ${endpoint}`,
+    `Permission pattern (port is wildcard): ${originPattern}`,
+    `Permission granted: ${permissions.allowed}`,
+    `Optional permissions in manifest: ${permissions.manifestOptionalOrigins.join(', ') || '(none)'}`,
+    `Extension ID: ${chrome.runtime.id}`
+  ].join('\n');
+  console.info('[Chess Analysis Relay] Testing server from popup context:', { endpoint, ...permissions });
+  if (!permissions.allowed) {
+    setStatus('Доступ к этому IP ещё не выдан. Нажмите «Сохранить URL и разрешить доступ».', 'error', diagnostic);
+    return;
+  }
+
+  setStatus(`Проверяю ${endpoint} …`, '', diagnostic);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      mode: 'cors',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    const responseText = await response.text();
+    let state;
+    try { state = JSON.parse(responseText); } catch (_) { state = null; }
+    const responseDetails = `${diagnostic}\nHTTP status: ${response.status} ${response.statusText}\nContent-Type: ${response.headers.get('content-type') || '(missing)'}\nResponse: ${responseText.slice(0, 500) || '(empty)'}`;
+    if (!response.ok) {
+      setStatus(`Сервер ответил HTTP ${response.status} ${response.statusText || ''}.`, 'error', responseDetails);
+      console.error('[Chess Analysis Relay] Server returned non-2xx response:', responseDetails);
+      return;
+    }
+    if (!state || typeof state !== 'object' || !('position' in state) || !('analysis' in state)) {
+      setStatus('Адрес ответил, но это не API сервера Chess Analysis Relay.', 'error', responseDetails);
+      console.error('[Chess Analysis Relay] Unexpected /api/state response:', responseDetails);
+      return;
+    }
     const received = state.analysis ? 'Анализ уже сохранён.' : state.position ? 'Позиция есть, анализ ожидается.' : 'Сервер доступен, данных позиции пока нет.';
-    setStatus(`Соединение работает. ${received}`, 'ok');
+    setStatus(`Соединение успешно. ${received}`, 'ok', responseDetails);
     console.info('[Chess Analysis Relay] Popup connection test succeeded:', {
-      serverUrl, hasPosition: !!state.position, hasAnalysis: !!state.analysis
+      endpoint, status: response.status, hasPosition: !!state.position, hasAnalysis: !!state.analysis
     });
   } catch (error) {
-    const reason = error.name === 'AbortError' ? 'тайм-аут' : error.message;
-    setStatus(`Нет соединения с сервером: ${reason}. Проверьте URL, firewall и Wi‑Fi.`, 'error');
-    console.error('[Chess Analysis Relay] Popup connection test failed:', serverUrl, error);
+    const reason = error.name === 'AbortError' ? 'истёк тайм-аут 5 секунд' : `${error.name || 'Error'}: ${error.message || String(error)}`;
+    const explanation = error.name === 'AbortError'
+      ? 'Сервер не ответил в срок.'
+      : 'Браузер не получил доступный HTTP-ответ. Для fetch это обычно host permission, CORS/Private Network Access, IP/порт или firewall; при такой сетевой ошибке HTTP status недоступен.';
+    const details = `${diagnostic}\nFetch error: ${reason}\n${explanation}\nПроверьте, что server.py работает на 0.0.0.0:8000, перезагрузите расширение после изменения manifest и повторно сохраните URL.`;
+    setStatus(`Нет соединения с сервером: ${reason}`, 'error', details);
+    console.error('[Chess Analysis Relay] Popup fetch failed (no HTTP response):', { endpoint, error, details });
   } finally {
     clearTimeout(timeout);
   }
@@ -81,33 +136,38 @@ document.getElementById('form').addEventListener('submit', async event => {
     setStatus(error.message || 'Некорректный URL.', 'error');
     return;
   }
-  setStatus('Запрашиваю доступ Chrome…');
+
+  const originPattern = patternFor(url);
+  setStatus(`Запрашиваю доступ Chrome: ${originPattern}`);
   try {
-    // Must run directly from the user gesture, before any awaited async work.
-    const granted = await chrome.permissions.request({ origins: [patternFor(url)] });
-    if (!granted) {
-      setStatus('Chrome не выдал доступ к этому адресу. Разрешите его в запросе браузера.', 'error');
+    // This API must be called directly from the user gesture (before async work).
+    const granted = await chrome.permissions.request({ origins: [originPattern] });
+    const confirmed = granted && await chrome.permissions.contains({ origins: [originPattern] });
+    console.info('[Chess Analysis Relay] Optional host permission request:', { originPattern, granted, confirmed });
+    if (!granted || !confirmed) {
+      setStatus('Chrome не выдал разрешение. Разрешите доступ к локальному адресу в системном запросе браузера.', 'error',
+        `Requested: ${originPattern}\nchrome.permissions.request: ${granted}\nchrome.permissions.contains: ${confirmed}\nПроверьте optional_host_permissions в manifest.json и перезагрузите расширение.`);
       return;
     }
+
     const serverUrl = url.origin;
     await chrome.storage.local.set({ serverUrl });
     field.value = serverUrl;
     currentUrlEl.textContent = serverUrl;
     console.info('[Chess Analysis Relay] Saved server URL to chrome.storage:', serverUrl);
-    await testConnection(serverUrl, false);
+    await testConnection(serverUrl);
   } catch (error) {
-    setStatus(`Не удалось сохранить или проверить URL: ${error.message}`, 'error');
+    const details = `URL: ${url.origin}\nPermission pattern: ${originPattern}\n${error.stack || error.message}`;
+    setStatus(`Не удалось сохранить или проверить URL: ${error.message}`, 'error', details);
     console.error('[Chess Analysis Relay] Saving server URL failed:', error);
   }
 });
 
 document.getElementById('checkButton').addEventListener('click', async () => {
-  let url;
   try {
-    url = normalizeUrl(field.value);
+    const url = normalizeUrl(field.value);
+    await testConnection(url.origin);
   } catch (error) {
     setStatus(error.message || 'Некорректный URL.', 'error');
-    return;
   }
-  await testConnection(url.origin, true);
 });

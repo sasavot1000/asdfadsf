@@ -112,7 +112,7 @@ class RelayHTTPServer(ThreadingHTTPServer):
 
 class RelayHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "ChessAnalysisRelay/2.3"
+    server_version = "ChessAnalysisRelay/2.4"
 
     def handle(self) -> None:
         # BaseHTTPRequestHandler can otherwise emit a traceback if a phone/browser
@@ -130,6 +130,8 @@ class RelayHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        # Chrome may preflight extension-to-LAN requests under Private Network Access.
+        self.send_header("Access-Control-Allow-Private-Network", "true")
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
@@ -151,6 +153,8 @@ class RelayHandler(BaseHTTPRequestHandler):
         return value
 
     def do_OPTIONS(self) -> None:  # noqa: N802
+        if self.headers.get("Access-Control-Request-Private-Network", "").lower() == "true":
+            print(f"[CORS PREFLIGHT] Private Network Access allowed for {self.headers.get('Origin', '(unknown origin)')}", flush=True)
         self.send_response(204)
         self.send_header("Content-Length", "0")
         self.end_headers()
