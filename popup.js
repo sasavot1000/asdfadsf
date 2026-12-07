@@ -19,7 +19,8 @@ function normalizeUrl(raw) {
   return url;
 }
 
-// Match patterns do not include ports; this permission covers this host on any port.
+// Chrome host-permission match patterns do not support port numbers. A host
+// pattern such as http://192.168.0.187/* authorizes this host on port 8000 too.
 function patternFor(url) { return `${url.protocol}//${url.hostname}/*`; }
 
 async function loadSavedUrl() {
@@ -57,11 +58,15 @@ async function testConnection(serverUrl) {
     console.error('[Chess Analysis Relay] Permission inspection failed:', error);
     return;
   }
+  const manifest = chrome.runtime.getManifest();
   const diagnostic = [
-    `URL: ${endpoint}`,
-    `Permission pattern (port is wildcard): ${originPattern}`,
+    `Fetch URL: ${endpoint}`,
+    `Permission pattern sent to Chrome: ${originPattern}`,
     `Permission granted: ${permissions.allowed}`,
+    `Port coverage: host permission patterns ignore ports; this rule covers :${url.port || (url.protocol === 'https:' ? '443' : '80')}`,
+    `Required host permissions: ${(manifest.host_permissions || []).join(', ') || '(none)'}`,
     `Optional permissions in manifest: ${permissions.manifestOptionalOrigins.join(', ') || '(none)'}`,
+    `Granted origins: ${permissions.grantedOrigins.join(', ') || '(none)'}`,
     `Extension ID: ${chrome.runtime.id}`
   ].join('\n');
   console.info('[Chess Analysis Relay] Testing server from popup context:', { endpoint, ...permissions });
@@ -84,7 +89,7 @@ async function testConnection(serverUrl) {
     const responseText = await response.text();
     let state;
     try { state = JSON.parse(responseText); } catch (_) { state = null; }
-    const responseDetails = `${diagnostic}\nHTTP status: ${response.status} ${response.statusText}\nContent-Type: ${response.headers.get('content-type') || '(missing)'}\nResponse: ${responseText.slice(0, 500) || '(empty)'}`;
+    const responseDetails = `${diagnostic}\nHTTP status: ${response.status} ${response.statusText}\nServer header: ${response.headers.get('server') || '(missing)'}\nAccess-Control-Allow-Origin: ${response.headers.get('access-control-allow-origin') || '(missing)'}\nAccess-Control-Allow-Private-Network: ${response.headers.get('access-control-allow-private-network') || '(missing)'}\nContent-Type: ${response.headers.get('content-type') || '(missing)'}\nResponse: ${responseText.slice(0, 500) || '(empty)'}`;
     if (!response.ok) {
       setStatus(`Сервер ответил HTTP ${response.status} ${response.statusText || ''}.`, 'error', responseDetails);
       console.error('[Chess Analysis Relay] Server returned non-2xx response:', responseDetails);
@@ -105,7 +110,7 @@ async function testConnection(serverUrl) {
     const explanation = error.name === 'AbortError'
       ? 'Сервер не ответил в срок.'
       : 'Браузер не получил доступный HTTP-ответ. Для fetch это обычно host permission, CORS/Private Network Access, IP/порт или firewall; при такой сетевой ошибке HTTP status недоступен.';
-    const details = `${diagnostic}\nFetch error: ${reason}\n${explanation}\nПроверьте, что server.py работает на 0.0.0.0:8000, перезагрузите расширение после изменения manifest и повторно сохраните URL.`;
+    const details = `${diagnostic}\nFetch error: ${reason}\n${explanation}\nНа сервере ищите строку [CORS PREFLIGHT]. Если она есть — убедитесь, что ответ OPTIONS содержит Access-Control-Allow-Private-Network: true; если её нет, браузер не дошёл до preflight/сервера. Проверьте также Server header /api/state через обычный браузер. Перезапустите server.py после обновления файлов.`;
     setStatus(`Нет соединения с сервером: ${reason}`, 'error', details);
     console.error('[Chess Analysis Relay] Popup fetch failed (no HTTP response):', { endpoint, error, details });
   } finally {
@@ -138,7 +143,11 @@ document.getElementById('form').addEventListener('submit', async event => {
   }
 
   const originPattern = patternFor(url);
-  setStatus(`Запрашиваю доступ Chrome: ${originPattern}`);
+  setStatus(`Запрашиваю доступ Chrome: ${originPattern}`,
+    '', `Fetch URL: ${url.origin}/api/state\nPermission pattern actually passed to chrome.permissions.request: ${originPattern}\nChrome match patterns do not accept a port; the requested host rule applies to port ${url.port || '80'} too.`);
+  console.info('[Chess Analysis Relay] Calling chrome.permissions.request with exact origin pattern:', {
+    origins: [originPattern], fetchUrl: `${url.origin}/api/state`, hostPermissionPatternsArePortAgnostic: true
+  });
   try {
     // This API must be called directly from the user gesture (before async work).
     const granted = await chrome.permissions.request({ origins: [originPattern] });

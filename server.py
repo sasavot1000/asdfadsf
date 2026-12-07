@@ -112,7 +112,7 @@ class RelayHTTPServer(ThreadingHTTPServer):
 
 class RelayHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "ChessAnalysisRelay/2.4"
+    server_version = "ChessAnalysisRelay/2.5"
 
     def handle(self) -> None:
         # BaseHTTPRequestHandler can otherwise emit a traceback if a phone/browser
@@ -351,7 +351,8 @@ def main() -> None:
     args = parser.parse_args()
     server = RelayHTTPServer((args.host, args.port), RelayHandler)
     server.daemon_threads = True
-    print(f"Chess Analysis Relay available at http://{args.host}:{args.port}")
+    print(f"Chess Analysis Relay 2.5 available at http://{args.host}:{args.port}")
+    print("CORS enabled, including Access-Control-Allow-Private-Network: true for local-network preflights.")
     print("Use the computer's LAN IP (not localhost) on your phone. Ctrl+C stops the server.")
     try:
         server.serve_forever()
