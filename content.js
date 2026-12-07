@@ -12,6 +12,24 @@
   let requestNo = 0;
   let preferencesReady = false;
   let preferredPlayerColor = 'white';
+  let lastDiagnosticAt = 0;
+  const observedShadowRoots = new WeakSet();
+  const observerOptions = {
+    subtree: true, childList: true, attributes: true,
+    attributeFilter: ['class', 'data-square', 'data-turn', 'data-orientation', 'data-game-id', 'aria-label']
+  };
+  const observer = new MutationObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(scan, 100);
+  });
+
+  function diagnostic(message) {
+    const now = Date.now();
+    if (now - lastDiagnosticAt > 5000) {
+      console.warn('[Chess Analysis Relay]', message);
+      lastDiagnosticAt = now;
+    }
+  }
 
   function findBoard() {
     const boards = [...document.querySelectorAll('wc-chess-board, chess-board, .board, .board-layout-chessboard, [class*="chessboard"]')];
@@ -21,8 +39,30 @@
     }).sort((a, b) => pieceElements(b).length - pieceElements(a).length)[0] || null;
   }
 
+  function deepQueryAll(root, selector) {
+    const found = new Set(root.querySelectorAll(selector));
+    if (root.shadowRoot) for (const element of deepQueryAll(root.shadowRoot, selector)) found.add(element);
+    for (const element of root.querySelectorAll('*')) {
+      if (element.shadowRoot) for (const nested of deepQueryAll(element.shadowRoot, selector)) found.add(nested);
+    }
+    return [...found];
+  }
+
+  function observeShadowRoots(root) {
+    if (root.shadowRoot && !observedShadowRoots.has(root.shadowRoot)) {
+      observedShadowRoots.add(root.shadowRoot);
+      observer.observe(root.shadowRoot, observerOptions);
+    }
+    for (const element of root.querySelectorAll('*')) {
+      if (element.shadowRoot && !observedShadowRoots.has(element.shadowRoot)) {
+        observedShadowRoots.add(element.shadowRoot);
+        observer.observe(element.shadowRoot, observerOptions);
+      }
+    }
+  }
+
   function pieceElements(root) {
-    return [...root.querySelectorAll('.piece')];
+    return deepQueryAll(root, '.piece');
   }
 
   function pieceCode(element) {
@@ -46,7 +86,7 @@
     }
 
     const bounds = board.getBoundingClientRect();
-    const coordinateNodes = [...board.querySelectorAll('[aria-label],[data-cy],[class*="coordinate"]')]
+    const coordinateNodes = deepQueryAll(board, '[aria-label],[data-cy],[class*="coordinate"]')
       .filter(element => !element.children.length);
     for (const element of coordinateNodes) {
       const label = `${element.getAttribute('aria-label') || ''} ${element.getAttribute('data-cy') || ''} ${element.textContent || ''}`.trim().toLowerCase();
@@ -118,7 +158,7 @@
   }
 
   function readSideToMove(board) {
-    const candidates = [board, ...board.querySelectorAll('[data-turn],[aria-label],[class*="turn"],[class*="active"]')];
+    const candidates = [board, ...deepQueryAll(board, '[data-turn],[aria-label],[class*="turn"],[class*="active"]')];
     for (const element of candidates) {
       const data = element.getAttribute?.('data-turn')?.toLowerCase();
       if (data === 'w' || data === 'white') return 'w';
@@ -161,22 +201,35 @@
   }
 
   function publishPosition(fen, sideToMove, orientation) {
-    chrome.runtime.sendMessage({
+    const request = {
       type: 'board-position',
       requestId: `pos-${Date.now()}-${++requestNo}`,
       fen,
       sideToMove,
       orientation
-    }).catch(() => {});
+    };
+    console.log('[Chess Analysis Relay] Position changed; sending to extension background.', {
+      requestId: request.requestId, sideToMove, orientation, fen
+    });
+    chrome.runtime.sendMessage(request).then(response => {
+      console.log('[Chess Analysis Relay] Background acknowledgement:', response || '(no response)');
+      if (response?.error) console.error('[Chess Analysis Relay] Background rejected position:', response.error);
+    }).catch(error => {
+      console.error('[Chess Analysis Relay] Could not message background:', error.message);
+    });
   }
 
   function scan() {
     if (!preferencesReady) return;
     activeBoard = findBoard();
-    if (!activeBoard) return;
+    if (!activeBoard) { diagnostic('Chess.com board selector found no visible board.'); return; }
+    observeShadowRoots(activeBoard);
     const blackBottom = boardIsBlackBottom(activeBoard);
     const pieces = readPieces(activeBoard, blackBottom);
-    if (!validPosition(pieces)) return;
+    if (!validPosition(pieces)) {
+      diagnostic(`Board found, but DOM parser rejected position (${pieces.size} occupied squares; expected both kings).`);
+      return;
+    }
 
     const placement = placementKey(pieces);
     let sideToMove = readSideToMove(activeBoard);
@@ -192,16 +245,7 @@
     publishPosition(fen, sideToMove, blackBottom ? 'black-bottom' : 'white-bottom');
   }
 
-  const observer = new MutationObserver(() => {
-    clearTimeout(timer);
-    timer = setTimeout(scan, 100);
-  });
-  observer.observe(document.documentElement, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ['class', 'data-square', 'data-turn', 'data-orientation', 'data-game-id', 'aria-label']
-  });
+  observer.observe(document.documentElement, observerOptions);
   window.addEventListener('popstate', () => setTimeout(scan, 100));
   window.addEventListener('hashchange', () => setTimeout(scan, 100));
   window.addEventListener('pagehide', () => chrome.runtime.sendMessage({ type: 'page-dispose' }).catch(() => {}));

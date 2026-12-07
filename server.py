@@ -42,6 +42,7 @@ class RelayState:
         self.lock = threading.RLock()
         self.preferences: dict[str, Any] = {"playerColor": "white", "sideToMove": None}
         self.latest_raw: dict[str, Any] | None = None
+        self.latest_position: dict[str, Any] | None = None
         self.latest_status: dict[str, Any] | None = None
         self.clients: set[queue.Queue[dict[str, Any]]] = set()
 
@@ -67,8 +68,9 @@ class RelayState:
     def snapshot(self) -> dict[str, Any]:
         with self.lock:
             prefs = dict(self.preferences)
+            position = dict(self.latest_position) if self.latest_position else None
             status = dict(self.latest_status) if self.latest_status else None
-        return {"type": "snapshot", "analysis": self.public_analysis(), "preferences": prefs, "status": status}
+        return {"type": "snapshot", "position": position, "analysis": self.public_analysis(), "preferences": prefs, "status": status}
 
     def subscribe(self) -> queue.Queue[dict[str, Any]]:
         client: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=32)
@@ -205,6 +207,31 @@ class RelayHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": False, "error": str(error)}, 400)
             return
 
+        if path == "/api/position":
+            fen = str(data.get("fen", ""))
+            side = data.get("sideToMove")
+            color = data.get("playerColor")
+            if not VALID_FEN_BOARD.match(fen) or side not in ("w", "b") or color not in ("white", "black"):
+                self.send_json({"ok": False, "error": "Invalid FEN, sideToMove or playerColor."}, 400)
+                return
+            position = {
+                "fen": fen,
+                "sideToMove": side,
+                "playerColor": color,
+                "requestId": str(data.get("requestId", ""))[:100],
+                "status": "waiting-for-engine",
+                "receivedAt": datetime.now(timezone.utc).isoformat()
+            }
+            with STATE.lock:
+                STATE.latest_position = position
+                if STATE.latest_raw and STATE.latest_raw.get("requestId") != position["requestId"]:
+                    STATE.latest_raw = None
+                STATE.latest_status = None
+            STATE.broadcast({"type": "position", "position": position})
+            print(f"[POSITION] from extension: id={position['requestId']} side={side} fen={fen}", flush=True)
+            self.send_json({"ok": True, "position": position})
+            return
+
         if path == "/api/preferences":
             player = data.get("playerColor")
             side = data.get("sideToMove")
@@ -232,6 +259,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             self.send_error(404, "Not found")
             return
         if data.get("error"):
+            print(f"[ENGINE ERROR] {str(data['error'])[:300]}", flush=True)
             with STATE.lock:
                 STATE.latest_status = {"error": str(data["error"])[:500], "updatedAt": datetime.now(timezone.utc).isoformat()}
             STATE.broadcast({"type": "status", "status": STATE.latest_status})
@@ -280,7 +308,10 @@ class RelayHandler(BaseHTTPRequestHandler):
                 return
             STATE.latest_raw = raw
             STATE.latest_status = None
+            if STATE.latest_position and STATE.latest_position.get("requestId") == raw["requestId"]:
+                STATE.latest_position["status"] = "analysis-ready"
         public = STATE.public_analysis()
+        print(f"[ANALYSIS] received: id={raw['requestId']} depth={raw['depth']} eval={raw['rawEvaluation']} lines={len(raw['rawBestMoves'])} side={side}", flush=True)
         STATE.broadcast({"type": "analysis", "analysis": public})
         self.send_json({"ok": True, "analysis": public})
 

@@ -18,7 +18,10 @@
     eventSource = null;
     if (!next) return;
     try {
+      console.info('[Chess Analysis Relay] Offscreen opening preferences SSE:', `${next}/api/events`);
       eventSource = new EventSource(`${next}/api/events?client=extension`);
+      eventSource.onopen = () => console.info('[Chess Analysis Relay] Offscreen SSE connected.');
+      eventSource.onerror = () => console.warn('[Chess Analysis Relay] Offscreen SSE connection failed; waiting for reconnect.');
       eventSource.onmessage = event => {
         try {
           const payload = JSON.parse(event.data);
@@ -86,9 +89,13 @@
     session = { tabId, worker: null, ready: false, active: null, pending: null, lastRequest: null };
     sessions.set(tabId, session);
     try {
+      console.info('[Chess Analysis Relay] Starting local Stockfish Worker for tab', tabId);
       session.worker = new Worker(ENGINE_URL);
       session.worker.onmessage = event => handleEngineLine(session, String(event.data || ''));
-      session.worker.onerror = event => publish(session, '', event.message || 'Stockfish worker failed to load.');
+      session.worker.onerror = event => {
+        console.error('[Chess Analysis Relay] Stockfish Worker error:', event.message || event);
+        publish(session, '', event.message || 'Stockfish worker failed to load.');
+      };
       session.worker.postMessage('uci');
     } catch (error) {
       sessions.delete(tabId);

@@ -3,6 +3,8 @@ const DEFAULT_SERVER_URL = 'http://192.168.1.100:8000';
 const OFFSCREEN_URL = chrome.runtime.getURL('offscreen.html');
 let offscreenCreation = null;
 const activeJobs = new Map(); // tabId -> latest FEN/search lines
+const latestPositionRequests = new Map(); // Reject slow results for superseded positions
+let serverSendChain = Promise.resolve(); // Preserve event order across rapid position changes
 
 async function ensureOffscreen() {
   if (await chrome.offscreen.hasDocument()) return;
@@ -53,8 +55,10 @@ async function readPhonePreferences(serverUrl) {
     const response = await fetch(`${serverUrl}/api/preferences`, { cache: 'no-store', signal: controller.signal });
     if (!response.ok) return {};
     return await response.json();
-  } catch (_) { return {}; }
-  finally { clearTimeout(timeout); }
+  } catch (error) {
+    console.warn(`[Chess Analysis Relay] Could not read ${serverUrl}/api/preferences:`, error.message);
+    return {};
+  } finally { clearTimeout(timeout); }
 }
 
 function parseEngineInfo(line) {
@@ -72,17 +76,27 @@ function scoreString(item) {
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
 }
 
-function enqueuePost(context, payload) {
-  context.sendChain = context.sendChain.then(async () => {
-    const response = await fetch(`${context.serverUrl}/api/analysis`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      cache: 'no-store'
-    });
-    if (!response.ok) throw new Error(`Dashboard server returned HTTP ${response.status}`);
+function enqueuePost(context, endpoint, payload) {
+  serverSendChain = serverSendChain.then(async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    try {
+      console.info(`[Chess Analysis Relay] POST ${context.serverUrl}${endpoint}`, payload.requestId || '');
+      const response = await fetch(`${context.serverUrl}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(`HTTP ${response.status}: ${result.error || 'server rejected payload'}`);
+      console.info(`[Chess Analysis Relay] ${endpoint} accepted by server`, result.ok === false ? result : 'OK');
+    } finally {
+      clearTimeout(timeout);
+    }
   }).catch(error => {
-    console.warn('[Chess Analysis Relay]', error.message);
+    console.error(`[Chess Analysis Relay] POST ${endpoint} failed:`, error.message);
   });
 }
 
@@ -91,36 +105,53 @@ async function startPosition(message, sender) {
   if (tabId == null) throw new Error('The position request did not come from a tab.');
   const fen = String(message.fen || '');
   if (!/^([1-8KQRBNPkqrbnp]+\/){7}[1-8KQRBNPkqrbnp]+ [wb] /.test(fen)) throw new Error('Invalid FEN from content script.');
+  const requestId = String(message.requestId || `${Date.now()}`);
+  latestPositionRequests.set(tabId, requestId);
+  console.info('[Chess Analysis Relay] Position reached background:', { tabId, requestId, fen });
 
   const config = await getConfiguration();
+  console.info('[Chess Analysis Relay] Configured server URL:', config.serverUrl);
   const phonePrefs = await readPhonePreferences(config.serverUrl);
+  if (latestPositionRequests.get(tabId) !== requestId) return { ok: true, stale: true };
   const playerColor = ['white','black'].includes(phonePrefs.playerColor) ? phonePrefs.playerColor : config.playerColor;
   await chrome.storage.local.set({ relayPlayerColor: playerColor });
   const sideToMove = ['w','b'].includes(phonePrefs.sideToMove) ? phonePrefs.sideToMove : (message.sideToMove === 'b' ? 'b' : 'w');
   const effectiveFen = withSideToMove(fen, sideToMove);
   const context = {
-    tabId,
-    requestId: String(message.requestId || `${Date.now()}`),
-    sourceFen: fen,
-    fen: effectiveFen,
-    sideToMove,
-    serverUrl: config.serverUrl,
-    playerColor,
-    depth: config.depth,
-    lines: config.lines,
-    revisions: new Map(),
-    revision: 0,
-    sendChain: Promise.resolve()
+    tabId, requestId, sourceFen: fen, fen: effectiveFen, sideToMove,
+    serverUrl: config.serverUrl, playerColor, depth: config.depth, lines: config.lines,
+    revisions: new Map(), revision: 0, sendChain: Promise.resolve()
   };
   activeJobs.set(tabId, context);
 
-  await sendOffscreen({ target: 'offscreen', type: 'configure-server', serverUrl: config.serverUrl });
-  await sendOffscreen({
-    target: 'offscreen', type: 'analyze-position', tabId, requestId: context.requestId,
-    fen: context.fen, sourceFen: context.sourceFen, sideToMove: context.sideToMove,
-    depth: context.depth, lines: context.lines
+  // This marker is deliberately sent before Stockfish starts: it proves the
+  // content -> background -> server path even if WASM is slow or fails to load.
+  enqueuePost(context, '/api/position', {
+    fen: context.fen, sideToMove: context.sideToMove, playerColor: context.playerColor,
+    requestId: context.requestId, status: 'waiting-for-engine'
   });
-  return { ok: true };
+  let engineAck;
+  try {
+    await sendOffscreen({ type: 'configure-server', serverUrl: config.serverUrl });
+    if (activeJobs.get(tabId) !== context) return { ok: true, stale: true };
+    engineAck = await sendOffscreen({
+      type: 'analyze-position', tabId, requestId: context.requestId,
+      fen: context.fen, sourceFen: context.sourceFen, sideToMove: context.sideToMove,
+      depth: context.depth, lines: context.lines
+    });
+  } catch (error) {
+    console.error('[Chess Analysis Relay] Could not reach Offscreen/Stockfish:', error.message);
+    enqueuePost(context, '/api/status', { error: error.message });
+    return { ok: false, error: error.message };
+  }
+  if (!engineAck?.ok) {
+    const reason = engineAck?.error || 'Offscreen did not accept the analysis request.';
+    console.error('[Chess Analysis Relay] Offscreen rejected position:', reason);
+    enqueuePost(context, '/api/status', { error: reason });
+    return { ok: false, error: reason };
+  }
+  console.info('[Chess Analysis Relay] Position queued in offscreen Stockfish:', requestId);
+  return { ok: true, requestId };
 }
 
 async function applyPhonePreferences(preferences) {
@@ -148,7 +179,7 @@ async function handleEngineOutput(message) {
   const context = activeJobs.get(tabId);
   if (!context || context.requestId !== String(message.requestId || '') || context.fen !== message.fen) return;
   if (message.error) {
-    enqueuePost(context, { error: String(message.error), fen: context.fen, sideToMove: context.sideToMove, playerColor: context.playerColor });
+    enqueuePost(context, '/api/analysis', { error: String(message.error), fen: context.fen, sideToMove: context.sideToMove, playerColor: context.playerColor });
     return;
   }
   const parsed = parseEngineInfo(String(message.line || ''));
@@ -156,13 +187,14 @@ async function handleEngineOutput(message) {
   const old = context.revisions.get(parsed.rank);
   if (old && parsed.depth < old.depth) return;
   context.revisions.set(parsed.rank, parsed);
+  console.info('[Chess Analysis Relay] Stockfish info received:', { depth: parsed.depth, multipv: parsed.rank, move: parsed.move, score: scoreString(parsed) });
   const best = context.revisions.get(1);
   if (!best) return;
   const bestMoves = [...context.revisions.entries()]
     .sort(([rankA], [rankB]) => rankA - rankB)
     .slice(0, context.lines)
     .map(([rank, item]) => ({ move: item.move, score: scoreString(item), rank }));
-  enqueuePost(context, {
+  enqueuePost(context, '/api/analysis', {
     fen: context.fen,
     evaluation: scoreString(best),
     bestMoves,
@@ -199,13 +231,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'page-dispose' && sender.tab?.id != null) {
     const tabId = sender.tab.id;
     activeJobs.delete(tabId);
+    latestPositionRequests.delete(tabId);
     chrome.offscreen.hasDocument().then(exists => {
       if (exists) sendOffscreen({ type: 'close-tab', tabId }).catch(() => {});
     }).catch(() => {});
     return;
   }
 
-  if (message?.type === 'engine-output' && sender.url === OFFSCREEN_URL) {
+  if (message?.type === 'engine-output') {
+    if (sender.url !== OFFSCREEN_URL) {
+      console.warn('[Chess Analysis Relay] Ignored engine output from unexpected context:', sender.url);
+      return;
+    }
     handleEngineOutput(message);
     return;
   }
