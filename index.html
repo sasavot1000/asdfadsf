@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1118">
+  <title>Chess Analysis Relay</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1118;--card:#121b25;--muted:#8c9aaa;--text:#eef4f8;--green:#57e2a8;--line:#263441}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#1b3340 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+    .app{width:min(100%,520px);margin:0 auto;padding:15px 0 30px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:15px}.brand{display:flex;align-items:center;gap:10px}.brand-mark{width:40px;height:40px;border-radius:13px;background:linear-gradient(145deg,#1e473f,#15303a);display:grid;place-items:center;font-size:23px}.brand h1{font-size:17px;margin:0;font-weight:780;letter-spacing:-.02em}.brand p{margin:2px 0 0;color:var(--muted);font-size:11px}.connection{display:flex;align-items:center;gap:6px;font-size:10px;color:#9aabba;padding:6px 9px;border:1px solid var(--line);border-radius:99px;background:#111a23}.dot{width:7px;height:7px;border-radius:50%;background:#f5b94d}.dot.online{background:var(--green);box-shadow:0 0 10px #57e2a877}
+    .card{background:linear-gradient(180deg,#141e29,#101821);border:1px solid #ffffff11;border-radius:17px;box-shadow:0 12px 36px #0003;margin-bottom:12px;overflow:hidden}.prefs{padding:13px 14px}.pref-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}.pref-row:last-child{margin-bottom:0}.pref-title{font-size:11px;color:#a8b6c4;font-weight:650;min-width:90px}.segmented{display:flex;gap:4px;padding:3px;background:#091018;border:1px solid #ffffff0b;border-radius:10px}.segmented button{border:0;background:transparent;color:#91a0ae;padding:7px 10px;border-radius:7px;font:650 11px system-ui;white-space:nowrap;cursor:pointer}.segmented button.active{background:#23453f;color:#8cf0bd;box-shadow:0 1px 5px #0006}.turn-segment button{padding-inline:8px}.hint{font-size:10px;color:#748393;margin:8px 1px 0}
+    .eval-card{padding:15px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}.eyebrow{font-size:10px;color:#96a5b4;text-transform:uppercase;letter-spacing:.1em}.eval{font-size:37px;line-height:1.07;font-weight:850;letter-spacing:-.055em;margin-top:4px;font-variant-numeric:tabular-nums;color:#72e9b0}.eval.neg{color:#ff9c91}.eval.mate{font-size:26px;letter-spacing:-.025em}.turn-chip{max-width:125px;text-align:center;border:1px solid #ffffff12;background:#ffffff08;color:#c2cfda;padding:7px 9px;border-radius:10px;font-size:10px}
+    .board-card{padding:12px}.board-head{display:flex;justify-content:space-between;align-items:center;margin:0 1px 10px}.board-head strong{font-size:12px}.board-head span{font-size:10px;color:var(--muted)}.board{position:relative;width:100%;aspect-ratio:1;border-radius:9px;overflow:hidden;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border:1px solid #ffffff25;touch-action:manipulation}.square{display:grid;place-items:center;position:relative;z-index:1;min-width:0;min-height:0}.light{background:#d7e1dc}.dark{background:#628275}.piece{font-family:"Arial Unicode MS","Noto Sans Symbols 2",serif;font-size:clamp(28px,9vw,48px);line-height:1;user-select:none}.piece.white{color:#fffdf0;text-shadow:0 2px 2px #25332b,0 0 2px #25332b}.piece.black{color:#14242b;text-shadow:0 1px 0 #ebf2e8,0 0 1px #ebf2e8}.arrow-layer{position:absolute;z-index:3;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.board-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#4e645c;font-size:13px;font-weight:650;background:#00000008}
+    .moves-card{padding:14px}.section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}.section-head strong{font-size:13px}.section-head span{font-size:10px;color:var(--muted)}.moves{display:grid;gap:7px}.move-row{display:grid;grid-template-columns:28px 1fr auto auto;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;background:#ffffff07;border:1px solid #ffffff08}.move-row:first-child{background:#45d6a712;border-color:#45d6a72b}.rank{font-size:10px;color:#8191a0;font-weight:750}.move{font-size:14px;font-weight:750;font-variant-numeric:tabular-nums}.move-score{font-size:11px;color:#b7c5d1;font-variant-numeric:tabular-nums}.badge{font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:4px 6px;border-radius:99px}.best{color:#70e7a7;background:#3bca871b}.good{color:#a4eab2;background:#5ad47c18}.inaccuracy{color:#ffde6b;background:#ffd13d18}.mistake{color:#ffad65;background:#ff8e3e1b}.blunder{color:#ff7979;background:#ff55551c}.empty{color:#8796a5;text-align:center;padding:17px 5px;font-size:12px}.footer{color:#607081;text-align:center;font-size:10px;padding:8px 15px 0}.error{color:#ff9a91}
+    @media(min-width:440px){body{padding-inline:20px}.app{padding-top:22px}.piece{font-size:48px}}
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div class="brand"><div class="brand-mark">♟</div><div><h1>Chess Analysis</h1><p>Локальный Stockfish · ваша сеть</p></div></div>
+      <div class="connection"><i class="dot" id="dot"></i><span id="connectionText">Подключение…</span></div>
+    </header>
+
+    <section class="card prefs">
+      <div class="pref-row"><div class="pref-title">Я играю</div><div class="segmented" id="playerChoice">
+        <button type="button" data-color="white">Белыми</button><button type="button" data-color="black">Чёрными</button>
+      </div></div>
+      <div class="pref-row"><div class="pref-title">Сейчас ход</div><div class="segmented turn-segment" id="turnChoice">
+        <button type="button" data-turn="auto">Авто</button><button type="button" data-turn="w">Белых</button><button type="button" data-turn="b">Чёрных</button>
+      </div></div>
+      <div class="hint">«Авто» использует ход с доски. Ручной выбор немедленно перезапускает анализ.</div>
+    </section>
+
+    <section class="card eval-card">
+      <div><div class="eyebrow">Оценка с вашей стороны</div><div class="eval" id="evaluation">—</div></div>
+      <div class="turn-chip" id="turnChip">Ждём позицию</div>
+    </section>
+
+    <section class="card board-card">
+      <div class="board-head"><strong>Текущая позиция</strong><span id="depthLabel">Ожидание данных</span></div>
+      <div class="board" id="board" aria-label="Шахматная доска">
+        <svg class="arrow-layer" id="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg>
+        <div class="board-empty" id="boardEmpty">Откройте партию на компьютере,<br>чтобы получить позицию</div>
+      </div>
+    </section>
+
+    <section class="card moves-card">
+      <div class="section-head"><strong>Лучшие ходы</strong><span id="updatedAt">—</span></div>
+      <div class="moves" id="moves"><div class="empty">Анализ появится здесь автоматически</div></div>
+    </section>
+    <footer class="footer">Работает только в локальной сети. Не используйте движок в играх, где подсказки запрещены.</footer>
+  </main>
+
+  <script>
+    const glyphs={K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙',k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+    const boardEl=document.getElementById('board'), arrowsEl=document.getElementById('arrows');
+    const piecesEl=document.getElementById('moves'), evalEl=document.getElementById('evaluation');
+    const defaultPrefs={playerColor:'white',sideToMove:null};
+    let preferences={...defaultPrefs}, analysis=null, connected=false;
+
+    function setConnection(ok,text){connected=ok;document.getElementById('dot').classList.toggle('online',ok);document.getElementById('connectionText').textContent=text;}
+    function selectButtons(){
+      document.querySelectorAll('[data-color]').forEach(b=>b.classList.toggle('active',b.dataset.color===preferences.playerColor));
+      document.querySelectorAll('[data-turn]').forEach(b=>b.classList.toggle('active',b.dataset.turn===(preferences.sideToMove||'auto')));
+    }
+    async function savePreferences(){
+      localStorage.setItem('relayPreferences',JSON.stringify(preferences));selectButtons();renderAnalysis();
+      try{
+        const response=await fetch('/api/preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(preferences)});
+        if(!response.ok)throw new Error(`HTTP ${response.status}`);
+      }catch(error){setConnection(false,'Сервер недоступен');}
+    }
+    document.getElementById('playerChoice').addEventListener('click',event=>{
+      const button=event.target.closest('[data-color]');if(!button)return;
+      preferences.playerColor=button.dataset.color;savePreferences();
+    });
+    document.getElementById('turnChoice').addEventListener('click',event=>{
+      const button=event.target.closest('[data-turn]');if(!button)return;
+      preferences.sideToMove=button.dataset.turn==='auto'?null:button.dataset.turn;savePreferences();
+    });
+
+    function parseFen(fen){
+      if(!fen)return null;const rows=fen.split(/\s+/)[0].split('/');if(rows.length!==8)return null;
+      const result=[];for(const row of rows){const rank=[];for(const c of row){if(/[1-8]/.test(c))for(let i=0;i<Number(c);i++)rank.push(null);else rank.push(c);}if(rank.length!==8)return null;result.push(rank);}return result;
+    }
+    function coordinate(square,blackBottom){
+      const file='abcdefgh'.indexOf(square[0]),rank=Number(square[1]);
+      return blackBottom?{col:7-file,row:rank-1}:{col:file,row:8-rank};
+    }
+    function drawBoard(){
+      boardEl.querySelectorAll('.square').forEach(el=>el.remove());arrowsEl.replaceChildren();
+      const rows=parseFen(analysis?.fen);if(!rows){let empty=document.getElementById('boardEmpty');if(!empty){empty=document.createElement('div');empty.id='boardEmpty';empty.className='board-empty';empty.textContent='Ожидание позиции с компьютера';boardEl.append(empty);}return;}
+      document.getElementById('boardEmpty')?.remove();
+      const blackBottom=preferences.playerColor==='black';
+      for(let screenRow=0;screenRow<8;screenRow++)for(let screenCol=0;screenCol<8;screenCol++){
+        const rank=blackBottom?screenRow:7-screenRow,file=blackBottom?7-screenCol:screenCol;
+        const piece=rows[7-rank][file];const square=document.createElement('div');
+        square.className=`square ${(screenRow+screenCol)%2===0?'light':'dark'}`;
+        if(piece){const span=document.createElement('span');span.className=`piece ${piece===piece.toUpperCase()?'white':'black'}`;span.textContent=glyphs[piece]||'';square.append(span);}
+        boardEl.append(square);
+      }
+      drawArrows(blackBottom);
+    }
+    function scoreNumber(value){
+      if(typeof value!=='string')return 0;const mate=value.match(/^M([+-]?\d+)$/i);if(mate)return Number(mate[1]>=0?100000-Math.abs(Number(mate[1])):-100000+Math.abs(Number(mate[1])));
+      const number=Number(value);return Number.isFinite(number)?number:0;
+    }
+    function drawArrows(blackBottom){
+      const NS='http://www.w3.org/2000/svg';
+      analysis.bestMoves.slice(0,3).forEach((item,index)=>{
+        const move=String(item.move||'').toLowerCase();if(!/^[a-h][1-8][a-h][1-8]/.test(move))return;
+        const from=coordinate(move.slice(0,2),blackBottom),to=coordinate(move.slice(2,4),blackBottom);
+        const x1=(from.col+.5)*100,y1=(from.row+.5)*100,x2=(to.col+.5)*100,y2=(to.row+.5)*100;
+        const color=index===0?'#26c987':index===1?'#4daeff':'#bd8cff',id=`head${index}`;
+        const defs=document.createElementNS(NS,'defs'),marker=document.createElementNS(NS,'marker');
+        marker.setAttribute('id',id);marker.setAttribute('markerWidth','8');marker.setAttribute('markerHeight','8');marker.setAttribute('refX','6');marker.setAttribute('refY','4');marker.setAttribute('orient','auto');
+        const head=document.createElementNS(NS,'path');head.setAttribute('d','M0,0 L8,4 L0,8 z');head.setAttribute('fill',color);marker.append(head);defs.append(marker);
+        const line=document.createElementNS(NS,'line');line.setAttribute('x1',x1);line.setAttribute('y1',y1);line.setAttribute('x2',x2);line.setAttribute('y2',y2);line.setAttribute('stroke',color);line.setAttribute('stroke-width',index===0?'7':'5');line.setAttribute('stroke-linecap','round');line.setAttribute('opacity',index===0?'.92':'.50');line.setAttribute('marker-end',`url(#${id})`);
+        arrowsEl.append(defs,line);
+      });
+    }
+    function displayScore(value){
+      if(/^M[+-]?\d+$/i.test(value)){const n=Number(value.slice(1));return n>=0?`Mate in ${n}`:`Mated in ${Math.abs(n)}`;}
+      return value;
+    }
+    function classify(item,index){
+      if(index===0)return ['Best','best'];
+      const best=analysis.bestMoves[0];
+      const turn=analysis.sideToMove==='b'?-1:1;
+      const playerSide=preferences.playerColor==='black'?-1:1;
+      const rawBest=scoreNumber(best.score)*(turn===playerSide?1:-1);
+      const rawLine=scoreNumber(item.score)*(turn===playerSide?1:-1);
+      const lost=rawBest-rawLine;
+      if(lost>=300)return ['Blunder','blunder'];if(lost>=200)return ['Mistake','mistake'];if(lost>=100)return ['Inaccuracy','inaccuracy'];return ['Good','good'];
+    }
+    function renderAnalysis(){
+      selectButtons();
+      if(!analysis){evalEl.textContent='—';evalEl.className='eval';document.getElementById('turnChip').textContent='Ждём позицию';document.getElementById('depthLabel').textContent='Ожидание данных';piecesEl.innerHTML='<div class="empty">Анализ появится здесь автоматически</div>';drawBoard();return;}
+      evalEl.textContent=displayScore(analysis.evaluation);evalEl.className=`eval ${analysis.evaluation.startsWith('-')||analysis.evaluation.startsWith('M-')?'neg':''} ${analysis.evaluation.startsWith('M')?'mate':''}`;
+      const shownTurn=preferences.sideToMove||analysis.sideToMove;const side=shownTurn==='w'?'Белые':'Чёрные';document.getElementById('turnChip').textContent=`Ход: ${side} · вы ${preferences.playerColor==='white'?'белыми':'чёрными'}`;
+      document.getElementById('depthLabel').textContent=analysis.depth?`Глубина ${analysis.depth}`:'Анализ';
+      document.getElementById('updatedAt').textContent=new Date(analysis.updatedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      piecesEl.replaceChildren();
+      analysis.bestMoves.forEach((item,index)=>{
+        const row=document.createElement('div');row.className='move-row';
+        const [label,kind]=classify(item,index);
+        const rank=document.createElement('span');rank.className='rank';rank.textContent=String(item.rank).padStart(2,'0');
+        const move=document.createElement('span');move.className='move';const raw=String(item.move);move.textContent=raw.length>=4?`${raw.slice(0,2)} → ${raw.slice(2,4)}${raw[4]?`=${raw[4].toUpperCase()}`:''}`:raw;
+        const score=document.createElement('span');score.className='move-score';score.textContent=displayScore(item.score);
+        const badge=document.createElement('span');badge.className=`badge ${kind}`;badge.textContent=label;
+        row.append(rank,move,score,badge);piecesEl.append(row);
+      });
+      if(!analysis.bestMoves.length)piecesEl.innerHTML='<div class="empty">Ожидаю варианты Stockfish…</div>';
+      drawBoard();
+    }
+    function applyEvent(data){
+      if(data.type==='snapshot'){
+        preferences=data.preferences||preferences;analysis=data.analysis||analysis;
+        if(data.status?.error){setConnection(false,'Ошибка движка');document.getElementById('depthLabel').textContent=data.status.error;}
+        renderAnalysis();
+      }else if(data.type==='analysis'){
+        analysis=data.analysis;renderAnalysis();setConnection(true,'Онлайн');
+      }else if(data.type==='preferences'){
+        preferences=data.preferences||preferences;localStorage.setItem('relayPreferences',JSON.stringify(preferences));renderAnalysis();
+      }else if(data.type==='status'){
+        setConnection(!data.status?.error,data.status?.error?'Ошибка движка':'Онлайн');
+        if(data.status?.error)document.getElementById('depthLabel').textContent=data.status.error;
+      }
+    }
+    async function init(){
+      try{
+        const local=JSON.parse(localStorage.getItem('relayPreferences')||'null');
+        if(local&&['white','black'].includes(local.playerColor))preferences={...preferences,...local};
+        const response=await fetch('/api/state',{cache:'no-store'});if(!response.ok)throw new Error('state');
+        const state=await response.json();
+        if(!local)preferences=state.preferences||preferences;
+        analysis=state.analysis||null;renderAnalysis();setConnection(true,'Онлайн');
+        if(local)savePreferences();
+      }catch(_){setConnection(false,'Нет связи');}
+      const events=new EventSource('/api/events');
+      events.onopen=()=>setConnection(true,'Онлайн');
+      events.onmessage=event=>{try{applyEvent(JSON.parse(event.data));}catch(_){}};
+      events.onerror=()=>setConnection(false,'Переподключение…');
+    }
+    init();
+  </script>
+</body>
+</html>

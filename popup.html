@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess Analysis Relay</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;width:320px;padding:18px;background:#111821;color:#edf3f8;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+    h1{font-size:16px;margin:0 0 4px}p{color:#9aa9b8;margin:0 0 14px;font-size:12px}.label{display:block;font-weight:650;margin:10px 0 6px}input{width:100%;padding:10px 11px;border:1px solid #354453;border-radius:9px;background:#0b1118;color:#fff;font:inherit}input:focus{outline:2px solid #4bd7a3;outline-offset:1px}button{width:100%;margin-top:11px;padding:10px;border:0;border-radius:9px;background:#45d9a2;color:#0a2119;font:700 13px system-ui;cursor:pointer}button.secondary{background:#24313e;color:#dbe5ed}.status{min-height:18px;margin-top:10px;color:#94a5b4;font-size:11px}.status.ok{color:#6fe6af}.status.error{color:#ff8d86}.tip{border-top:1px solid #283440;padding-top:10px;margin-top:12px;color:#8191a1;font-size:10px}
+  </style>
+</head>
+<body>
+  <h1>♟ Chess Analysis Relay</h1>
+  <p>Адрес локального сервера на компьютере. Телефон и компьютер должны быть в одной сети Wi‑Fi.</p>
+  <form id="form">
+    <label class="label" for="serverUrl">URL сервера</label>
+    <input id="serverUrl" type="url" required placeholder="http://192.168.1.100:8000" autocomplete="url">
+    <button type="submit">Сохранить и проверить</button>
+  </form>
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="tip">Замените IP на IPv4-адрес компьютера в вашей локальной сети. Для телефона не используйте localhost.</div>
+  <script src="popup.js"></script>
+</body>
+</html>

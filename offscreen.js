@@ -1,28 +1,58 @@
-// Owns Stockfish Web Workers. All engine files are extension-local; no network
-// requests to Chess.com (or any remote engine) are made.
+// Offscreen page owns Stockfish workers and subscribes to local dashboard settings.
 (() => {
   'use strict';
   const ENGINE_URL = chrome.runtime.getURL('engine/stockfish-19-lite-single.js');
-  const sessions = new Map(); // One independent engine per requesting tab.
+  const sessions = new Map();
+  let eventSource = null;
+  let connectedServer = '';
+
+  function sendToBackground(message) {
+    chrome.runtime.sendMessage({ target: 'background', ...message }).catch(() => {});
+  }
+
+  function configureServer(url) {
+    const next = String(url || '').replace(/\/+$/, '');
+    if (next === connectedServer) return;
+    connectedServer = next;
+    if (eventSource) eventSource.close();
+    eventSource = null;
+    if (!next) return;
+    try {
+      eventSource = new EventSource(`${next}/api/events?client=extension`);
+      eventSource.onmessage = event => {
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.type === 'preferences' && payload.preferences) {
+            sendToBackground({ type: 'phone-preferences', preferences: payload.preferences });
+          } else if (payload.type === 'snapshot' && payload.preferences) {
+            sendToBackground({ type: 'phone-preferences', preferences: payload.preferences });
+          }
+        } catch (_) { /* ignore malformed local dashboard events */ }
+      };
+    } catch (_) {
+      eventSource = null;
+    }
+  }
 
   function publish(session, line, error) {
-    const request = session.active || session.pending;
+    const request = session.active || session.pending || session.lastRequest;
     if (!request) return;
-    chrome.runtime.sendMessage({
-      target: 'background',
+    sendToBackground({
       type: 'engine-output',
       tabId: request.tabId,
       requestId: request.requestId,
       fen: request.fen,
+      sideToMove: request.sideToMove,
       line: line || '',
       error: error || ''
-    }).catch(() => {});
+    });
   }
 
   function start(session, request) {
     if (!session.ready || !request) return;
     session.pending = null;
     session.active = request;
+    session.lastRequest = request;
     session.worker.postMessage(`setoption name MultiPV value ${request.lines}`);
     session.worker.postMessage(`position fen ${request.fen}`);
     session.worker.postMessage(`go depth ${request.depth}`);
@@ -41,7 +71,6 @@
       return;
     }
     if (message.startsWith('info ') && session.active) {
-      // Forward only useful search lines; parsing/presentation remains in content.js.
       if (/\bscore (?:cp|mate) -?\d+/.test(message) && /\bpv\s/.test(message)) publish(session, message);
       return;
     }
@@ -54,14 +83,12 @@
   function getSession(tabId) {
     let session = sessions.get(tabId);
     if (session) return session;
-    session = { tabId, worker: null, ready: false, active: null, pending: null };
+    session = { tabId, worker: null, ready: false, active: null, pending: null, lastRequest: null };
     sessions.set(tabId, session);
     try {
       session.worker = new Worker(ENGINE_URL);
       session.worker.onmessage = event => handleEngineLine(session, String(event.data || ''));
-      session.worker.onerror = event => {
-        publish(session, '', event.message || 'Stockfish worker failed to load.');
-      };
+      session.worker.onerror = event => publish(session, '', event.message || 'Stockfish worker failed to load.');
       session.worker.postMessage('uci');
     } catch (error) {
       sessions.delete(tabId);
@@ -70,7 +97,7 @@
     return session;
   }
 
-  function handleRequest(message) {
+  function handleAnalysisRequest(message) {
     const tabId = Number(message.tabId);
     if (!Number.isInteger(tabId) || tabId < 0) throw new Error('Invalid tab id.');
     const session = getSession(tabId);
@@ -78,16 +105,14 @@
       tabId,
       requestId: String(message.requestId || ''),
       fen: String(message.fen || ''),
+      sourceFen: String(message.sourceFen || message.fen || ''),
+      sideToMove: message.sideToMove === 'b' ? 'b' : 'w',
       depth: Math.max(1, Math.min(30, Number(message.depth) || 16)),
       lines: Math.max(1, Math.min(3, Number(message.lines) || 3))
     };
     session.pending = request;
-    if (session.active) {
-      // Wait for Stockfish's bestmove after stop before replacing the position.
-      session.worker.postMessage('stop');
-    } else if (session.ready) {
-      start(session, request);
-    }
+    if (session.active) session.worker.postMessage('stop');
+    else if (session.ready) start(session, request);
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -96,12 +121,23 @@
       sendResponse({ ready: true });
       return;
     }
+    if (message.type === 'configure-server') {
+      configureServer(message.serverUrl);
+      sendResponse({ ok: true });
+      return;
+    }
+    if (message.type === 'close-tab') {
+      const session = sessions.get(Number(message.tabId));
+      if (session) { session.worker?.terminate(); sessions.delete(Number(message.tabId)); }
+      sendResponse({ ok: true });
+      return;
+    }
     if (message.type === 'analyze-position') {
       try {
-        handleRequest(message);
+        handleAnalysisRequest(message);
         sendResponse({ ok: true });
       } catch (error) {
-        sendResponse({ ok: false, error: error?.message || 'Engine startup failed.' });
+        sendResponse({ ok: false, error: error?.message || 'Could not start engine.' });
       }
     }
   });

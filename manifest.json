@@ -1,12 +1,17 @@
 {
   "manifest_version": 3,
-  "name": "Chess.com Local Analysis",
-  "version": "1.0.2",
-  "description": "Локальный анализ позиции на chess.com с Stockfish WASM.",
-  "permissions": ["offscreen", "tabs", "storage"],
+  "name": "Chess.com Local Analysis Relay",
+  "version": "2.0.0",
+  "description": "Локально анализирует позицию и передаёт результат на личную мобильную панель.",
+  "permissions": ["offscreen", "storage"],
   "host_permissions": ["https://www.chess.com/*", "https://chess.com/*"],
+  "optional_host_permissions": ["http://*/*"],
   "background": {
     "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Chess Analysis Relay — настройки сервера",
+    "default_popup": "popup.html"
   },
   "content_scripts": [
     {
@@ -16,6 +21,6 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' http://*"
   }
 }
