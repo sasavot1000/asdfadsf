@@ -1,0 +1,14 @@
+{
+  "name": "chess-analysis-supabase-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:supabase": "node build-supabase.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

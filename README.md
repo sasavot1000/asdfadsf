@@ -1,76 +1,69 @@
-# Chess Analysis Relay
+# Chess Analysis Relay — Supabase edition
 
-Невидимое Chrome MV3-расширение считывает позицию из DOM Chess.com и запускает Stockfish локально в Offscreen Document. На сайте Chess.com расширение не добавляет панели, стрелки, оверлеи или кнопки. Результаты передаются по локальной сети на мобильную веб-страницу, где показываются доска, варианты и оценка.
+Invisible Chrome MV3 extension for Chess.com. The content script only reads board DOM and sends FEN to the extension service worker. Stockfish runs locally in an Offscreen Document. The service worker upserts its latest result into `public.analysis` in Supabase. A separate phone page subscribes to Supabase Realtime and renders the board, evaluation, candidate moves, arrows and controls.
 
-## 1. Запустить сервер на компьютере
-
-Требуется Python 3.10+; сторонние пакеты не нужны.
-
-```bash
-python3 server.py
-```
-
-В Windows:
-
-```powershell
-py server.py
-```
-
-Сервер слушает `0.0.0.0:8000`. Оставьте терминал открытым. Если firewall спросит разрешение, разрешите входящие подключения для частной сети. Не настраивайте проброс порта в интернет.
-
-## 2. Открыть страницу на телефоне
-
-Компьютер и телефон должны быть подключены к одной Wi-Fi-сети. Найдите IPv4-адрес компьютера:
-
-- Windows: `ipconfig` → Wi-Fi → IPv4 Address.
-- macOS: `ipconfig getifaddr en0`.
-- Linux: `ip -4 addr`.
-
-На телефоне откройте, например, `http://192.168.1.42:8000` (подставьте IP компьютера). Не используйте `localhost` на телефоне. В некоторых гостевых Wi-Fi сетях устройства изолированы друг от друга — используйте обычную домашнюю сеть.
-
-## 3. Настроить расширение
-
-1. Откройте `chrome://extensions` в Chrome на компьютере и включите **Режим разработчика**.
-2. Нажмите **Загрузить распакованное расширение** и выберите эту папку, где находится `manifest.json`.
-3. Нажмите значок расширения на панели Chrome.
-4. Введите тот же адрес сервера, например `http://192.168.1.42:8000`, и нажмите **Сохранить и проверить**. Подтвердите запрашиваемый Chrome доступ к адресу локального сервера.
-5. Откройте страницу телефона и затем партию/анализ на Chess.com. Доска и Stockfish-варианты будут появляться на телефоне автоматически.
-
-По умолчанию в popup стоит пример `http://192.168.1.100:8000` — замените его на настоящий LAN IP компьютера. Если IP изменился, обновите адрес в popup.
-
-## 4. Выбор цвета и хода
-
-На мобильной странице выберите, за кого играете. Для хода выберите **Авто**, чтобы использовать сторону из позиции Chess.com, или задайте **Белых/Чёрных** вручную. Ручной выбор сразу отправляется расширению и перезапускает текущий локальный анализ. Цвет игрока меняет ориентацию доски и знак evaluation.
-
-## Файлы
+## Flow
 
 ```text
-manifest.json                 Manifest V3 и разрешения
-content.js                    Невидимый DOM-парсер позиции
-background.js                 Маршрутизация, локальный HTTP POST и разбор UCI
-offscreen.html / offscreen.js  Offscreen Document и Worker Stockfish
-popup.html / popup.js          Настройка IP и разрешение доступа
-server.py                      HTTP + SSE сервер на Python stdlib
-index.html                     Мобильная доска, оценка, ходы и настройки стороны
-engine/                        Stockfish.js/WASM и лицензия
+Chess.com DOM -> content.js -> MV3 background -> local Offscreen Stockfish
+                                      |                  |
+                                      +--- Supabase <----+
+                                           Realtime
+                                              |
+                                      phone/index.html
 ```
 
-## Если телефон не получает позицию
+There are no panels, arrows, buttons, injected styles or other UI on Chess.com. The extension does not send chess positions to a local Python server.
 
-1. В popup проверьте сохранённый URL. Нажмите **Проверить соединение** для проверки `/api/state` или **Сохранить URL и разрешить доступ**, чтобы запросить у Chrome доступ к адресу. Адрес `http://192.168.0.187` уже включён в host permissions; другой IP запрашивается как optional permission.
-2. Если popup сообщает `Failed to fetch`, проверьте CMD сервера: актуальный `server.py` печатает `[CORS PREFLIGHT]` на каждый OPTIONS-запрос, указывая путь, origin и флаг Private Network Access. Если такой строки нет, запрос не дошёл до текущего процесса сервера.
-3. После обновления расширения перезагрузите вкладку Chess.com. Откройте DevTools → Console. Ищите `Content script injected`, `MutationObserver fired`, `Board scan succeeded`, `New position detected` и `Background response`.
-4. В `chrome://extensions` откройте **Service worker → Inspect**. Ищите `Configured server URL`, `POST .../api/position accepted`, `Stockfish info received` и затем `POST .../api/analysis accepted`.
-5. В терминале с `server.py` сначала должны появиться `[POSITION]`, затем `[ANALYSIS POST BODY]` и `[ANALYSIS] received`. Отключение телефона от SSE больше не должно печатать traceback. На телефоне показывается время последних данных и статусы `Ждём данные от расширения…` → `Позиция получена · ждём ответ Stockfish…` → `Данные анализа получены`. `/api/state` возвращает актуальные `position` и `analysis`; SSE шлёт события `position` и `analysis`.
+## Supabase setup
 
-Content script передаёт только позицию (FEN) background service worker-у; Stockfish запускается в Offscreen. Поэтому консоль content script подтверждает попытку передать позицию/запрос анализа, а логи результата движка и POST с анализом находятся в **Service worker → Inspect**.
+Project URL and anon/public key are configured in `supabase-config.js` and the standalone phone `index.html`.
 
-Если content log отсутствует — расширение не нашло DOM-доску/фигуры. Если content log есть, но background сообщает `POST .../api/position failed` — проверьте URL popup, разрешение Chrome, firewall и Wi-Fi. Если сервер печатает `[POSITION]`, но не `[ANALYSIS]` — смотрите ошибки Stockfish в Offscreen/Service Worker Inspect. Если сервер печатает оба события, а телефон нет — обновите страницу телефона и проверьте `/api/events` и сеть.
+Create the `public.analysis` table with these columns:
 
-## Сеть и приватность
+- `id` — integer primary key (the client writes the single active row as `1`)
+- `fen` — text
+- `evaluation` — text
+- `best_moves` — jsonb
+- `player_color` — text (`white` or `black`)
+- `side_to_move` — text (`w` or `b`)
+- `updated_at` — timestamptz
 
-Весь движок и разбор позиции выполняются локально. Расширение не обращается к Chess.com API и не отправляет данные во внешние сервисы. Сервер принимает HTTP только в локальной сети; не открывайте его в публичный интернет и не используйте открытую/недоверенную Wi-Fi сеть. Страница использует SSE для обновления анализа почти в реальном времени.
+Enable Realtime for the table. The extension and phone page subscribe to changes filtered to `id=eq.1`.
 
-Оценка движка — учебная информация. Следуйте правилам Chess.com и используйте движок только в анализе/партиях, где подсказки разрешены.
+> Security: the anon key is public by design, but with RLS disabled anyone who obtains it can read and modify this table. The provided configuration follows the requested existing project settings. Do not put a service-role key in client code; for a public deployment, enable RLS and add suitable policies.
 
-Stockfish.js 19 Lite Single распространяется под GNU GPL v3; текст лицензии включён как `engine/LICENSE.stockfish`.
+## Install the extension
+
+1. In Chrome open `chrome://extensions`, enable Developer mode, then choose **Load unpacked** and select this directory.
+2. Ensure `supabase-sdk.js` is present. It is bundled into the repository for Manifest V3. To rebuild after changing SDK dependencies, run `npm install` then `npm run build:supabase`.
+3. Open/reload a Chess.com game tab. The extension observes DOM mutations and has a periodic scan fallback; all work is silent on the site.
+4. The extension popup has a read-only Supabase connection check.
+
+## Open the phone page
+
+Open `index.html` on a phone or host it as a static file. The page loads the Supabase JS UMD client from jsDelivr and connects directly to the Supabase project; no Python server or same-Wi-Fi connection is required. Select your color and side to move; those choices are written to row `id=1` and realtime events ask the extension to restart analysis for the current FEN.
+
+## Debugging
+
+- Chess.com DevTools Console: `Content script injected`, `MutationObserver fired`, `Board scan succeeded`, `New position detected`.
+- `chrome://extensions` → extension → **Service worker / Inspect**: `Supabase Realtime status`, `Chess.com position received`, `Stockfish analysis ready`, `Supabase upsert analysis`, and `Supabase row updated`.
+- Popup: **Проверить Supabase** tests a read of row `id=1`.
+- If the extension reports an RLS/permission error, check the anon role policies and table grants. If Realtime does not connect, verify the `analysis` table is added to the Supabase Realtime publication.
+
+## Files
+
+```text
+manifest.json                  MV3 permissions and service worker
+content.js                     Silent Chess.com DOM/FEN reader
+background.js                  Supabase Realtime + upsert + Stockfish routing
+offscreen.html / offscreen.js  Local Stockfish worker host
+supabase-config.js             Project URL, public anon key, table and row id
+supabase-sdk.js                Bundled @supabase/supabase-js for MV3
+index.html                     Standalone phone dashboard, CDN SDK + Realtime
+SUPABASE-MIT-LICENSE.txt       MIT license for bundled Supabase JS packages
+popup.html / popup.js          Read-only Supabase connectivity check
+engine/                        Stockfish WASM and GPL license
+```
+
+Stockfish.js is distributed under GNU GPL v3; see `engine/LICENSE.stockfish`.

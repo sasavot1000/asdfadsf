@@ -1,21 +1,20 @@
 {
   "manifest_version": 3,
-  "name": "Chess.com Local Analysis Relay",
-  "version": "2.6.0",
-  "description": "Локально анализирует позицию и передаёт результат на личную мобильную панель.",
+  "name": "Chess.com Supabase Analysis Relay",
+  "version": "3.0.0",
+  "description": "Локальный Stockfish для Chess.com с Supabase Realtime мобильной панелью.",
   "permissions": ["offscreen", "storage"],
   "host_permissions": [
     "https://www.chess.com/*",
     "https://chess.com/*",
-    "http://192.168.0.187/*",
-    "http://localhost/*"
+    "https://lasrrdyvwtpifaexvnih.supabase.co/*"
   ],
-  "optional_host_permissions": ["http://*/*"],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
   },
   "action": {
-    "default_title": "Chess Analysis Relay — настройки сервера",
+    "default_title": "Chess Analysis Relay",
     "default_popup": "popup.html"
   },
   "content_scripts": [
@@ -26,6 +25,6 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' http://*"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://lasrrdyvwtpifaexvnih.supabase.co wss://lasrrdyvwtpifaexvnih.supabase.co"
   }
 }

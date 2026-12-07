@@ -4,210 +4,89 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1118">
-  <title>Chess Analysis Relay</title>
+  <title>Chess Analysis</title>
   <style>
     :root{color-scheme:dark;--bg:#0b1118;--card:#121b25;--muted:#8c9aaa;--text:#eef4f8;--green:#57e2a8;--line:#263441}
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#1b3340 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
-    .app{width:min(100%,520px);margin:0 auto;padding:15px 0 30px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:15px}.brand{display:flex;align-items:center;gap:10px}.brand-mark{width:40px;height:40px;border-radius:13px;background:linear-gradient(145deg,#1e473f,#15303a);display:grid;place-items:center;font-size:23px}.brand h1{font-size:17px;margin:0;font-weight:780;letter-spacing:-.02em}.brand p{margin:2px 0 0;color:var(--muted);font-size:11px}.connection{display:flex;align-items:center;gap:6px;font-size:10px;color:#9aabba;padding:6px 9px;border:1px solid var(--line);border-radius:99px;background:#111a23}.dot{width:7px;height:7px;border-radius:50%;background:#f5b94d}.dot.online{background:var(--green);box-shadow:0 0 10px #57e2a877}
-    .feed-state{display:flex;align-items:center;gap:8px;margin:0 1px 11px;padding:9px 11px;border:1px solid #ffffff12;border-radius:10px;background:#111923;color:#aab9c7;font-size:11px}.feed-dot{width:8px;height:8px;border-radius:50%;background:#e8b85a;flex:none}.feed-meta{display:grid;gap:1px}.feed-time{font-size:10px;color:#718293}.feed-state.received .feed-dot{background:#45d6a0;box-shadow:0 0 9px #45d6a077}.feed-state.error .feed-dot{background:#ff7878}
-    .card{background:linear-gradient(180deg,#141e29,#101821);border:1px solid #ffffff11;border-radius:17px;box-shadow:0 12px 36px #0003;margin-bottom:12px;overflow:hidden}.prefs{padding:13px 14px}.pref-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}.pref-row:last-child{margin-bottom:0}.pref-title{font-size:11px;color:#a8b6c4;font-weight:650;min-width:90px}.segmented{display:flex;gap:4px;padding:3px;background:#091018;border:1px solid #ffffff0b;border-radius:10px}.segmented button{border:0;background:transparent;color:#91a0ae;padding:7px 10px;border-radius:7px;font:650 11px system-ui;white-space:nowrap;cursor:pointer}.segmented button.active{background:#23453f;color:#8cf0bd;box-shadow:0 1px 5px #0006}.turn-segment button{padding-inline:8px}.hint{font-size:10px;color:#748393;margin:8px 1px 0}
-    .eval-card{padding:15px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}.eyebrow{font-size:10px;color:#96a5b4;text-transform:uppercase;letter-spacing:.1em}.eval{font-size:37px;line-height:1.07;font-weight:850;letter-spacing:-.055em;margin-top:4px;font-variant-numeric:tabular-nums;color:#72e9b0}.eval.neg{color:#ff9c91}.eval.mate{font-size:26px;letter-spacing:-.025em}.turn-chip{max-width:125px;text-align:center;border:1px solid #ffffff12;background:#ffffff08;color:#c2cfda;padding:7px 9px;border-radius:10px;font-size:10px}
-    .board-card{padding:12px}.board-head{display:flex;justify-content:space-between;align-items:center;margin:0 1px 10px}.board-head strong{font-size:12px}.board-head span{font-size:10px;color:var(--muted)}.board{position:relative;width:100%;aspect-ratio:1;border-radius:9px;overflow:hidden;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border:1px solid #ffffff25;touch-action:manipulation}.square{display:grid;place-items:center;position:relative;z-index:1;min-width:0;min-height:0}.light{background:#d7e1dc}.dark{background:#628275}.piece{font-family:"Arial Unicode MS","Noto Sans Symbols 2",serif;font-size:clamp(28px,9vw,48px);line-height:1;user-select:none}.piece.white{color:#fffdf0;text-shadow:0 2px 2px #25332b,0 0 2px #25332b}.piece.black{color:#14242b;text-shadow:0 1px 0 #ebf2e8,0 0 1px #ebf2e8}.arrow-layer{position:absolute;z-index:3;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.board-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#4e645c;font-size:13px;font-weight:650;background:#00000008}
-    .moves-card{padding:14px}.section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}.section-head strong{font-size:13px}.section-head span{font-size:10px;color:var(--muted)}.moves{display:grid;gap:7px}.move-row{display:grid;grid-template-columns:28px 1fr auto auto;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;background:#ffffff07;border:1px solid #ffffff08}.move-row:first-child{background:#45d6a712;border-color:#45d6a72b}.rank{font-size:10px;color:#8191a0;font-weight:750}.move{font-size:14px;font-weight:750;font-variant-numeric:tabular-nums}.move-score{font-size:11px;color:#b7c5d1;font-variant-numeric:tabular-nums}.badge{font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:4px 6px;border-radius:99px}.best{color:#70e7a7;background:#3bca871b}.good{color:#a4eab2;background:#5ad47c18}.inaccuracy{color:#ffde6b;background:#ffd13d18}.mistake{color:#ffad65;background:#ff8e3e1b}.blunder{color:#ff7979;background:#ff55551c}.empty{color:#8796a5;text-align:center;padding:17px 5px;font-size:12px}.footer{color:#607081;text-align:center;font-size:10px;padding:8px 15px 0}.error{color:#ff9a91}
-    @media(min-width:440px){body{padding-inline:20px}.app{padding-top:22px}.piece{font-size:48px}}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#1b3340 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+    .app{width:min(100%,540px);margin:0 auto;padding:15px 0 30px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:13px}.brand{display:flex;align-items:center;gap:10px}.brand-mark{width:40px;height:40px;border-radius:13px;background:linear-gradient(145deg,#1e473f,#15303a);display:grid;place-items:center;font-size:23px}.brand h1{font-size:17px;margin:0;font-weight:780;letter-spacing:-.02em}.brand p{margin:2px 0 0;color:var(--muted);font-size:11px}.connection{display:flex;align-items:center;gap:6px;font-size:10px;color:#9aabba;padding:6px 9px;border:1px solid var(--line);border-radius:99px;background:#111a23;white-space:nowrap}.dot{width:7px;height:7px;border-radius:50%;background:#f5b94d}.dot.online{background:var(--green);box-shadow:0 0 10px #57e2a877}.card{background:linear-gradient(180deg,#141e29,#101821);border:1px solid #ffffff11;border-radius:17px;box-shadow:0 12px 36px #0003;margin-bottom:12px;overflow:hidden}
+    .prefs{padding:13px 14px}.pref-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}.pref-row:last-child{margin-bottom:0}.pref-title{font-size:11px;color:#a8b6c4;font-weight:650;min-width:88px}.segmented{display:flex;gap:4px;padding:3px;background:#091018;border:1px solid #ffffff0b;border-radius:10px}.segmented button{border:0;background:transparent;color:#91a0ae;padding:7px 10px;border-radius:7px;font:650 11px system-ui;white-space:nowrap;cursor:pointer}.segmented button.active{background:#23453f;color:#8cf0bd;box-shadow:0 1px 5px #0006}.hint{font-size:10px;color:#748393;margin:9px 1px 0}
+    .feed{display:flex;align-items:center;gap:8px;margin:0 1px 12px;padding:9px 11px;border:1px solid #ffffff12;border-radius:10px;background:#111923;color:#aab9c7;font-size:11px}.feed-dot{width:8px;height:8px;border-radius:50%;background:#e8b85a;flex:none}.feed.ok .feed-dot{background:#45d6a0;box-shadow:0 0 9px #45d6a077}.feed.error .feed-dot{background:#ff7878}.feed-copy{display:grid;gap:1px}.feed-time{font-size:10px;color:#718293}
+    .eval-card{padding:15px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}.eyebrow{font-size:10px;color:#96a5b4;text-transform:uppercase;letter-spacing:.1em}.eval{font-size:37px;line-height:1.07;font-weight:850;letter-spacing:-.055em;margin-top:4px;font-variant-numeric:tabular-nums;color:#72e9b0}.eval.neg{color:#ff9c91}.eval.mate{font-size:26px;letter-spacing:-.025em}.turn-chip{max-width:135px;text-align:center;border:1px solid #ffffff12;background:#ffffff08;color:#c2cfda;padding:7px 9px;border-radius:10px;font-size:10px}
+    .board-card{padding:12px}.board-head{display:flex;justify-content:space-between;align-items:center;margin:0 1px 10px}.board-head strong{font-size:12px}.board-head span{font-size:10px;color:var(--muted)}.board{position:relative;width:100%;aspect-ratio:1;border-radius:9px;overflow:hidden;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border:1px solid #ffffff25;touch-action:manipulation}.square{display:grid;place-items:center;position:relative;min-width:0;min-height:0}.light{background:#d7e1dc}.dark{background:#628275}.piece{font-family:"Arial Unicode MS","Noto Sans Symbols 2",serif;font-size:clamp(27px,9vw,50px);line-height:1;user-select:none;z-index:1}.piece.white{color:#fffdf0;text-shadow:0 2px 2px #25332b,0 0 2px #25332b}.piece.black{color:#14242b;text-shadow:0 1px 0 #ebf2e8,0 0 1px #ebf2e8}.arrow-layer{position:absolute;z-index:3;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.board-empty{position:absolute;inset:0;z-index:4;display:grid;place-items:center;text-align:center;padding:20px;color:#4e645c;font-size:13px;font-weight:650;background:#00000010}.coord{position:absolute;z-index:2;font:700 9px/1 system-ui;opacity:.75}.coord-file{right:3px;bottom:2px}.coord-rank{left:3px;top:2px}
+    .moves-card{padding:14px}.section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}.section-head strong{font-size:13px}.section-head span{font-size:10px;color:var(--muted)}.moves{display:grid;gap:7px}.move-row{display:grid;grid-template-columns:28px 1fr auto auto;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;background:#ffffff07;border:1px solid #ffffff08}.move-row:first-child{background:#45d6a712;border-color:#45d6a72b}.rank{font-size:10px;color:#8191a0;font-weight:750}.move{font-size:14px;font-weight:750;font-variant-numeric:tabular-nums}.move-score{font-size:11px;color:#b7c5d1;font-variant-numeric:tabular-nums}.badge{font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:4px 6px;border-radius:99px}.best{color:#70e7a7;background:#3bca871b}.good{color:#a4eab2;background:#5ad47c18}.empty{color:#8796a5;text-align:center;padding:17px 5px;font-size:12px}.footer{color:#607081;text-align:center;font-size:10px;padding:8px 15px 0}.error{color:#ff9a91}@media(min-width:440px){body{padding-inline:20px}.app{padding-top:22px}.piece{font-size:50px}}
   </style>
 </head>
 <body>
   <main class="app">
     <header class="top">
-      <div class="brand"><div class="brand-mark">♟</div><div><h1>Chess Analysis</h1><p>Локальный Stockfish · ваша сеть</p></div></div>
-      <div class="connection"><i class="dot" id="dot"></i><span id="connectionText">Подключение…</span></div>
+      <div class="brand"><div class="brand-mark">♟</div><div><h1>Chess Analysis</h1><p>Stockfish локально · Supabase Realtime</p></div></div>
+      <div class="connection"><i class="dot" id="connectionDot"></i><span id="connectionText">Подключение…</span></div>
     </header>
-    <div class="feed-state" id="feedState"><i class="feed-dot"></i><div class="feed-meta"><span id="feedText">Ждём данные от расширения…</span><small class="feed-time" id="lastReceived">Последние данные: ещё не получены</small></div></div>
+    <div class="feed" id="feed"><i class="feed-dot"></i><div class="feed-copy"><span id="feedText">Ожидаю первую позицию…</span><small class="feed-time" id="updatedAt">Данные ещё не получены</small></div></div>
 
     <section class="card prefs">
       <div class="pref-row"><div class="pref-title">Я играю</div><div class="segmented" id="playerChoice">
         <button type="button" data-color="white">Белыми</button><button type="button" data-color="black">Чёрными</button>
       </div></div>
-      <div class="pref-row"><div class="pref-title">Сейчас ход</div><div class="segmented turn-segment" id="turnChoice">
-        <button type="button" data-turn="auto">Авто</button><button type="button" data-turn="w">Белых</button><button type="button" data-turn="b">Чёрных</button>
+      <div class="pref-row"><div class="pref-title">Сейчас ход</div><div class="segmented" id="turnChoice">
+        <button type="button" data-turn="w">Белых</button><button type="button" data-turn="b">Чёрных</button>
       </div></div>
-      <div class="hint">«Авто» использует ход с доски. Ручной выбор немедленно перезапускает анализ.</div>
+      <div class="hint">Изменение выбора сохраняется в Supabase и перезапускает анализ.</div>
     </section>
 
     <section class="card eval-card">
       <div><div class="eyebrow">Оценка с вашей стороны</div><div class="eval" id="evaluation">—</div></div>
-      <div class="turn-chip" id="turnChip">Ждём позицию</div>
+      <div class="turn-chip" id="turnChip">Жду позицию</div>
     </section>
 
     <section class="card board-card">
       <div class="board-head"><strong>Текущая позиция</strong><span id="depthLabel">Ожидание данных</span></div>
       <div class="board" id="board" aria-label="Шахматная доска">
         <svg class="arrow-layer" id="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg>
-        <div class="board-empty" id="boardEmpty">Откройте партию на компьютере,<br>чтобы получить позицию</div>
+        <div class="board-empty" id="boardEmpty">Ожидаю позицию с Chess.com</div>
       </div>
     </section>
 
     <section class="card moves-card">
-      <div class="section-head"><strong>Лучшие ходы</strong><span id="updatedAt">—</span></div>
-      <div class="moves" id="moves"><div class="empty">Анализ появится здесь автоматически</div></div>
+      <div class="section-head"><strong>Лучшие ходы</strong><span id="moveTime">—</span></div>
+      <div class="moves" id="moves"><div class="empty">Анализ появится автоматически</div></div>
     </section>
-    <footer class="footer">Работает только в локальной сети. Не используйте движок в играх, где подсказки запрещены.</footer>
+    <footer class="footer">Используйте движок только там, где подсказки разрешены правилами площадки.</footer>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
   <script>
-    const glyphs={K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙',k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
-    const boardEl=document.getElementById('board'), arrowsEl=document.getElementById('arrows');
-    const piecesEl=document.getElementById('moves'), evalEl=document.getElementById('evaluation');
-    const defaultPrefs={playerColor:'white',sideToMove:null};
-    let preferences={...defaultPrefs}, analysis=null, position=null, connected=false, lastStatusError='';
+    (() => {
+      'use strict';
+      const SUPABASE_URL='https://lasrrdyvwtpifaexvnih.supabase.co';
+      const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxhc3JyZHl2d3RwaWZhZXh2bmloIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NjA3NzgsImV4cCI6MjExMjIzNjc3OH0.qx9J2sA8hfiCeGYDOioqK3pzDrHINHmX8v_g8caJLTY';
+      const TABLE='analysis', ROW_ID=1;
+      const supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},realtime:{params:{eventsPerSecond:5}}});
+      const glyphs={K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙',k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+      const boardEl=document.getElementById('board'), arrowsEl=document.getElementById('arrows');
+      const movesEl=document.getElementById('moves'), evalEl=document.getElementById('evaluation');
+      let row=null, connected=false, preferences={playerColor:'white',sideToMove:'w'}, channel=null, savingPreferences=false;
 
-    function setConnection(ok,text){connected=ok;document.getElementById('dot').classList.toggle('online',ok);document.getElementById('connectionText').textContent=text;}
-    function selectButtons(){
-      document.querySelectorAll('[data-color]').forEach(b=>b.classList.toggle('active',b.dataset.color===preferences.playerColor));
-      document.querySelectorAll('[data-turn]').forEach(b=>b.classList.toggle('active',b.dataset.turn===(preferences.sideToMove||'auto')));
-    }
-    async function savePreferences(){
-      localStorage.setItem('relayPreferences',JSON.stringify(preferences));selectButtons();renderAnalysis();
-      try{
-        const response=await fetch('/api/preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(preferences)});
-        if(!response.ok)throw new Error(`HTTP ${response.status}`);
-      }catch(error){setConnection(false,'Сервер недоступен');}
-    }
-    document.getElementById('playerChoice').addEventListener('click',event=>{
-      const button=event.target.closest('[data-color]');if(!button)return;
-      preferences.playerColor=button.dataset.color;savePreferences();
-    });
-    document.getElementById('turnChoice').addEventListener('click',event=>{
-      const button=event.target.closest('[data-turn]');if(!button)return;
-      preferences.sideToMove=button.dataset.turn==='auto'?null:button.dataset.turn;savePreferences();
-    });
-
-    function parseFen(fen){
-      if(!fen)return null;const rows=fen.split(/\s+/)[0].split('/');if(rows.length!==8)return null;
-      const result=[];for(const row of rows){const rank=[];for(const c of row){if(/[1-8]/.test(c))for(let i=0;i<Number(c);i++)rank.push(null);else rank.push(c);}if(rank.length!==8)return null;result.push(rank);}return result;
-    }
-    function coordinate(square,blackBottom){
-      const file='abcdefgh'.indexOf(square[0]),rank=Number(square[1]);
-      return blackBottom?{col:7-file,row:rank-1}:{col:file,row:8-rank};
-    }
-    function drawBoard(){
-      boardEl.querySelectorAll('.square').forEach(el=>el.remove());arrowsEl.replaceChildren();
-      const rows=parseFen(analysis?.fen||position?.fen);if(!rows){let empty=document.getElementById('boardEmpty');if(!empty){empty=document.createElement('div');empty.id='boardEmpty';empty.className='board-empty';empty.textContent='Ожидание позиции с компьютера';boardEl.append(empty);}return;}
-      document.getElementById('boardEmpty')?.remove();
-      const blackBottom=preferences.playerColor==='black';
-      for(let screenRow=0;screenRow<8;screenRow++)for(let screenCol=0;screenCol<8;screenCol++){
-        const rank=blackBottom?screenRow:7-screenRow,file=blackBottom?7-screenCol:screenCol;
-        const piece=rows[7-rank][file];const square=document.createElement('div');
-        square.className=`square ${(screenRow+screenCol)%2===0?'light':'dark'}`;
-        if(piece){const span=document.createElement('span');span.className=`piece ${piece===piece.toUpperCase()?'white':'black'}`;span.textContent=glyphs[piece]||'';square.append(span);}
-        boardEl.append(square);
-      }
-      drawArrows(blackBottom);
-    }
-    function scoreNumber(value){
-      if(typeof value!=='string')return 0;const mate=value.match(/^M([+-]?\d+)$/i);if(mate)return Number(mate[1]>=0?100000-Math.abs(Number(mate[1])):-100000+Math.abs(Number(mate[1])));
-      const number=Number(value);return Number.isFinite(number)?number:0;
-    }
-    function drawArrows(blackBottom){
-      const NS='http://www.w3.org/2000/svg';
-      analysis.bestMoves.slice(0,3).forEach((item,index)=>{
-        const move=String(item.move||'').toLowerCase();if(!/^[a-h][1-8][a-h][1-8]/.test(move))return;
-        const from=coordinate(move.slice(0,2),blackBottom),to=coordinate(move.slice(2,4),blackBottom);
-        const x1=(from.col+.5)*100,y1=(from.row+.5)*100,x2=(to.col+.5)*100,y2=(to.row+.5)*100;
-        const color=index===0?'#26c987':index===1?'#4daeff':'#bd8cff',id=`head${index}`;
-        const defs=document.createElementNS(NS,'defs'),marker=document.createElementNS(NS,'marker');
-        marker.setAttribute('id',id);marker.setAttribute('markerWidth','8');marker.setAttribute('markerHeight','8');marker.setAttribute('refX','6');marker.setAttribute('refY','4');marker.setAttribute('orient','auto');
-        const head=document.createElementNS(NS,'path');head.setAttribute('d','M0,0 L8,4 L0,8 z');head.setAttribute('fill',color);marker.append(head);defs.append(marker);
-        const line=document.createElementNS(NS,'line');line.setAttribute('x1',x1);line.setAttribute('y1',y1);line.setAttribute('x2',x2);line.setAttribute('y2',y2);line.setAttribute('stroke',color);line.setAttribute('stroke-width',index===0?'7':'5');line.setAttribute('stroke-linecap','round');line.setAttribute('opacity',index===0?'.92':'.50');line.setAttribute('marker-end',`url(#${id})`);
-        arrowsEl.append(defs,line);
-      });
-    }
-    function displayScore(value){
-      if(/^M[+-]?\d+$/i.test(value)){const n=Number(value.slice(1));return n>=0?`Mate in ${n}`:`Mated in ${Math.abs(n)}`;}
-      return value;
-    }
-    function classify(item,index){
-      if(index===0)return ['Best','best'];
-      const best=analysis.bestMoves[0];
-      const turn=analysis.sideToMove==='b'?-1:1;
-      const playerSide=preferences.playerColor==='black'?-1:1;
-      const rawBest=scoreNumber(best.score)*(turn===playerSide?1:-1);
-      const rawLine=scoreNumber(item.score)*(turn===playerSide?1:-1);
-      const lost=rawBest-rawLine;
-      if(lost>=300)return ['Blunder','blunder'];if(lost>=200)return ['Mistake','mistake'];if(lost>=100)return ['Inaccuracy','inaccuracy'];return ['Good','good'];
-    }
-    function updateFeedState(){
-      const box=document.getElementById('feedState'),text=document.getElementById('feedText');
-      box.classList.toggle('received',!!position);box.classList.toggle('error',!!lastStatusError);
-      const receivedAt=analysis?.updatedAt||position?.receivedAt;
-      document.getElementById('lastReceived').textContent=receivedAt
-        ?`Последние данные от сервера: ${new Date(receivedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})}`
-        :'Последние данные: ещё не получены';
-      if(lastStatusError)text.textContent=`Ошибка: ${lastStatusError}`;
-      else if(analysis)text.textContent=`Данные анализа получены · Stockfish depth ${analysis.depth||'—'}`;
-      else if(position)text.textContent='Позиция получена · ждём ответ Stockfish…';
-      else text.textContent=connected?'Ждём данные от расширения…':'Нет связи с сервером';
-    }
-    function renderAnalysis(){
-      selectButtons();updateFeedState();
-      if(!analysis){
-        evalEl.textContent='—';evalEl.className='eval';
-        const turn=preferences.sideToMove||position?.sideToMove;
-        document.getElementById('turnChip').textContent=turn?`Ход: ${turn==='w'?'Белые':'Чёрные'}`:'Ждём позицию';
-        document.getElementById('depthLabel').textContent=position?'Позиция принята · анализ запускается':'Ожидание данных';
-        piecesEl.innerHTML=position?'<div class="empty">Позиция получена; ожидаю данные Stockfish…</div>':'<div class="empty">Анализ появится здесь автоматически</div>';
-        drawBoard();return;
-      }
-      evalEl.textContent=displayScore(analysis.evaluation);evalEl.className=`eval ${analysis.evaluation.startsWith('-')||analysis.evaluation.startsWith('M-')?'neg':''} ${analysis.evaluation.startsWith('M')?'mate':''}`;
-      const shownTurn=preferences.sideToMove||analysis.sideToMove;const side=shownTurn==='w'?'Белые':'Чёрные';document.getElementById('turnChip').textContent=`Ход: ${side} · вы ${preferences.playerColor==='white'?'белыми':'чёрными'}`;
-      document.getElementById('depthLabel').textContent=analysis.depth?`Глубина ${analysis.depth}`:'Анализ';
-      document.getElementById('updatedAt').textContent=new Date(analysis.updatedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
-      piecesEl.replaceChildren();
-      analysis.bestMoves.forEach((item,index)=>{
-        const row=document.createElement('div');row.className='move-row';
-        const [label,kind]=classify(item,index);
-        const rank=document.createElement('span');rank.className='rank';rank.textContent=String(item.rank).padStart(2,'0');
-        const move=document.createElement('span');move.className='move';const raw=String(item.move);move.textContent=raw.length>=4?`${raw.slice(0,2)} → ${raw.slice(2,4)}${raw[4]?`=${raw[4].toUpperCase()}`:''}`:raw;
-        const score=document.createElement('span');score.className='move-score';score.textContent=displayScore(item.score);
-        const badge=document.createElement('span');badge.className=`badge ${kind}`;badge.textContent=label;
-        row.append(rank,move,score,badge);piecesEl.append(row);
-      });
-      if(!analysis.bestMoves.length)piecesEl.innerHTML='<div class="empty">Ожидаю варианты Stockfish…</div>';
-      drawBoard();
-    }
-    function applyEvent(data){
-      if(data.type==='snapshot'){
-        preferences=data.preferences||preferences;position=data.position||null;analysis=data.analysis||null;
-        lastStatusError=data.status?.error||'';
-        renderAnalysis();setConnection(!lastStatusError,lastStatusError?'Ошибка движка':'Онлайн');
-      }else if(data.type==='position'){
-        position=data.position;analysis=null;lastStatusError='';renderAnalysis();setConnection(true,'Онлайн');
-      }else if(data.type==='analysis'){
-        analysis=data.analysis;position={...(position||{}),fen:analysis.fen,sideToMove:analysis.sideToMove,requestId:analysis.requestId,status:'analysis-ready'};
-        lastStatusError='';renderAnalysis();setConnection(true,'Онлайн');
-      }else if(data.type==='preferences'){
-        preferences=data.preferences||preferences;localStorage.setItem('relayPreferences',JSON.stringify(preferences));renderAnalysis();
-      }else if(data.type==='status'){
-        lastStatusError=data.status?.error||'';setConnection(!lastStatusError,lastStatusError?'Ошибка движка':'Онлайн');renderAnalysis();
-      }
-    }
-    async function init(){
-      try{
-        const local=JSON.parse(localStorage.getItem('relayPreferences')||'null');
-        if(local&&['white','black'].includes(local.playerColor))preferences={...preferences,...local};
-        const response=await fetch('/api/state',{cache:'no-store'});if(!response.ok)throw new Error('state');
-        const state=await response.json();
-        if(!local)preferences=state.preferences||preferences;
-        position=state.position||null;analysis=state.analysis||null;lastStatusError=state.status?.error||'';renderAnalysis();setConnection(true,'Онлайн');
-        if(local)savePreferences();
-      }catch(_){setConnection(false,'Нет связи');renderAnalysis();}
-      const events=new EventSource('/api/events');
-      events.onopen=()=>{setConnection(true,'Онлайн');renderAnalysis();};
-      events.onmessage=event=>{try{applyEvent(JSON.parse(event.data));}catch(_){}};
-      events.onerror=()=>{setConnection(false,'Переподключение…');renderAnalysis();};
-    }
-    init();
+      function setConnection(ok,text){connected=ok;document.getElementById('connectionDot').classList.toggle('online',ok);document.getElementById('connectionText').textContent=text;}
+      function formatTime(value){if(!value)return '—';const date=new Date(value);return Number.isNaN(date.getTime())?'—':date.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});}
+      function parseMoves(value){if(Array.isArray(value))return value;try{return JSON.parse(value||'[]')}catch(_){return []}}
+      function flipScore(value){const text=String(value??'').trim();const mate=text.match(/^M([+-]?\d+)$/i);if(mate)return `M${-Number(mate[1])}`;const n=Number(text);if(!Number.isFinite(n))return text||'—';if(n===0)return '0.00';return `${n>0?'-':'+'}${Math.abs(n).toFixed(2)}`;}
+      function scoreForPlayer(value){if(!row||!['w','b'].includes(row.side_to_move))return String(value??'—');const own=preferences.playerColor==='white'?'w':'b';return own===row.side_to_move?String(value??'—'):flipScore(value);}
+      function parseFen(fen){if(!fen)return null;const ranks=String(fen).split(/\s+/)[0].split('/');if(ranks.length!==8)return null;const board=[];for(const rank of ranks){const squares=[];for(const ch of rank){if(/[1-8]/.test(ch)){for(let i=0;i<Number(ch);i++)squares.push(null)}else if(glyphs[ch])squares.push(ch);else return null;}if(squares.length!==8)return null;board.push(squares)}return board;}
+      function squareXY(sq,blackBottom){if(!/^[a-h][1-8]$/i.test(sq))return null;const file='abcdefgh'.indexOf(sq[0].toLowerCase()),rank=Number(sq[1]);return blackBottom?{x:7-file,y:rank-1}:{x:file,y:8-rank};}
+      function appendSquare(rowIndex,colIndex,piece,blackBottom){const square=document.createElement('div');const light=(rowIndex+colIndex)%2===0;square.className=`square ${light?'light':'dark'}`;if(piece){const span=document.createElement('span');span.className=`piece ${piece===piece.toUpperCase()?'white':'black'}`;span.textContent=glyphs[piece];square.append(span);}if(colIndex===7){const label=document.createElement('small');label.className='coord coord-rank';label.textContent=String(blackBottom?rowIndex+1:8-rowIndex);square.append(label);}if(rowIndex===7){const label=document.createElement('small');label.className='coord coord-file';label.textContent='abcdefgh'[blackBottom?7-colIndex:colIndex];square.append(label);}boardEl.append(square);}
+      function drawArrows(moves,blackBottom){arrowsEl.replaceChildren();const ns='http://www.w3.org/2000/svg', colors=['#ffcf5a','#5ad9ff','#ff7d9e'];const defs=document.createElementNS(ns,'defs');colors.forEach((color,index)=>{const marker=document.createElementNS(ns,'marker');marker.setAttribute('id',`arrowhead-${index}`);marker.setAttribute('markerWidth','8');marker.setAttribute('markerHeight','8');marker.setAttribute('refX','6');marker.setAttribute('refY','3');marker.setAttribute('orient','auto');marker.setAttribute('markerUnits','strokeWidth');const path=document.createElementNS(ns,'path');path.setAttribute('d','M0,0 L0,6 L7,3 z');path.setAttribute('fill',color);marker.append(path);defs.append(marker);});arrowsEl.append(defs);moves.slice(0,3).forEach((item,index)=>{const move=String(item.move||'');if(move.length<4)return;const from=squareXY(move.slice(0,2),blackBottom),to=squareXY(move.slice(2,4),blackBottom);if(!from||!to)return;const line=document.createElementNS(ns,'line');line.setAttribute('x1',String((from.x+.5)*100));line.setAttribute('y1',String((from.y+.5)*100));line.setAttribute('x2',String((to.x+.5)*100));line.setAttribute('y2',String((to.y+.5)*100));line.setAttribute('stroke',colors[index]);line.setAttribute('stroke-width','5');line.setAttribute('stroke-linecap','round');line.setAttribute('stroke-opacity',index===0?'.92':'.66');line.setAttribute('marker-end',`url(#arrowhead-${index})`);arrowsEl.append(line);});}
+      function drawBoard(){boardEl.querySelectorAll('.square').forEach(el=>el.remove());const empty=document.getElementById('boardEmpty');const parsed=parseFen(row?.fen);if(!parsed){empty.style.display='grid';arrowsEl.replaceChildren();return;}empty.style.display='none';const blackBottom=preferences.playerColor==='black';for(let r=0;r<8;r++){for(let c=0;c<8;c++){const sourceRow=blackBottom?7-r:r,sourceCol=blackBottom?7-c:c;appendSquare(r,c,parsed[sourceRow][sourceCol],blackBottom);}}drawArrows(parseMoves(row?.best_moves),blackBottom);}
+      function renderMoves(){movesEl.replaceChildren();const moves=parseMoves(row?.best_moves);if(!moves.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=row?.fen?'Stockfish ещё не вернул варианты':'Анализ появится автоматически';movesEl.append(empty);return;}moves.slice(0,3).forEach((item,index)=>{const line=document.createElement('div');line.className='move-row';const rank=document.createElement('span');rank.className='rank';rank.textContent=String(item.rank||index+1).padStart(2,'0');const move=document.createElement('span');move.className='move';const raw=String(item.move||'');move.textContent=raw.length>=4?`${raw.slice(0,2)} → ${raw.slice(2,4)}${raw[4]?`=${raw[4].toUpperCase()}`:''}`:raw||'—';const score=document.createElement('span');score.className='move-score';score.textContent=scoreForPlayer(item.score);const badge=document.createElement('span');badge.className='badge best';badge.textContent=index===0?'Best':'Line';line.append(rank,move,score,badge);movesEl.append(line);});}
+      function render(){document.querySelectorAll('[data-color]').forEach(button=>button.classList.toggle('active',button.dataset.color===preferences.playerColor));document.querySelectorAll('[data-turn]').forEach(button=>button.classList.toggle('active',button.dataset.turn===preferences.sideToMove));const evalValue=row?.evaluation;evalEl.textContent=evalValue?scoreForPlayer(evalValue):'—';evalEl.className=`eval ${evalEl.textContent.startsWith('-')||evalEl.textContent.startsWith('M-')?'neg':''} ${evalEl.textContent.startsWith('M')?'mate':''}`;document.getElementById('turnChip').textContent=`Ход: ${preferences.sideToMove==='w'?'Белые':'Чёрные'} · вы ${preferences.playerColor==='white'?'белыми':'чёрными'}`;document.getElementById('depthLabel').textContent=row?.depth?`Глубина ${row.depth}`:row?.fen?'Анализ':'Ожидание данных';document.getElementById('feedText').textContent=row?.evaluation?'Анализ получен и сохранён в Supabase':row?.fen?'Позиция получена · Stockfish анализирует':'Ожидаю позицию от расширения…';document.getElementById('updatedAt').textContent=row?.updated_at?`Обновлено ${formatTime(row.updated_at)}`:'Данные ещё не получены';document.getElementById('moveTime').textContent=formatTime(row?.updated_at);document.getElementById('feed').classList.toggle('ok',!!row?.fen);drawBoard();renderMoves();}
+      function applyRow(next){if(!next)return;row=next;if(['white','black'].includes(next.player_color))preferences.playerColor=next.player_color;if(['w','b'].includes(next.side_to_move))preferences.sideToMove=next.side_to_move;localStorage.setItem('relayPreferences',JSON.stringify(preferences));render();}
+      async function savePreferences(){if(savingPreferences)return;savingPreferences=true;const desired={...preferences};localStorage.setItem('relayPreferences',JSON.stringify(desired));render();try{let result;if(row){result=await supabase.from(TABLE).update({player_color:desired.playerColor,side_to_move:desired.sideToMove}).eq('id',ROW_ID);}else{result=await supabase.from(TABLE).upsert({id:ROW_ID,fen:'',evaluation:'',best_moves:[],player_color:desired.playerColor,side_to_move:desired.sideToMove,updated_at:new Date().toISOString()},{onConflict:'id'});}if(result.error)throw result.error;setConnection(true,'Supabase · live');}catch(error){console.error('[Chess Analysis Relay] Could not save phone preferences:',error);document.getElementById('feedText').textContent=`Не удалось сохранить настройки: ${error.message||error}`;setConnection(false,'Ошибка Supabase');}finally{savingPreferences=false;}}
+      document.getElementById('playerChoice').addEventListener('click',event=>{const button=event.target.closest('[data-color]');if(!button)return;preferences.playerColor=button.dataset.color;void savePreferences();});
+      document.getElementById('turnChoice').addEventListener('click',event=>{const button=event.target.closest('[data-turn]');if(!button)return;preferences.sideToMove=button.dataset.turn;void savePreferences();});
+      async function init(){render();if(!window.supabase?.createClient){setConnection(false,'SDK не загружен');document.getElementById('feedText').textContent='Не удалось загрузить Supabase SDK. Проверьте подключение к CDN.';return;}channel=supabase.channel('phone-analysis-live').on('postgres_changes',{event:'*',schema:'public',table:TABLE,filter:`id=eq.${ROW_ID}`},payload=>{if(payload.new&&Object.keys(payload.new).length)applyRow(payload.new);}).subscribe(status=>{console.info('[Chess Analysis Relay] Phone Realtime status:',status);if(status==='SUBSCRIBED')setConnection(true,'Supabase · live');else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')setConnection(false,'Переподключение…');});const {data,error}=await supabase.from(TABLE).select('*').eq('id',ROW_ID).maybeSingle();if(error){console.error('[Chess Analysis Relay] Initial Supabase read failed:',error);setConnection(false,'Ошибка чтения');document.getElementById('feedText').textContent=`Ошибка чтения Supabase: ${error.message}`;return;}if(data)applyRow(data);else{const saved=JSON.parse(localStorage.getItem('relayPreferences')||'null');if(saved){preferences={playerColor:saved.playerColor==='black'?'black':'white',sideToMove:saved.sideToMove==='b'?'b':'w'};render();}}setConnection(true,'Supabase · live');}
+      window.addEventListener('beforeunload',()=>{if(channel)void supabase.removeChannel(channel);});
+      void init();
+    })();
   </script>
 </body>
 </html>

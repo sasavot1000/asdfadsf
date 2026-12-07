@@ -5,23 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Chess Analysis Relay</title>
   <style>
-    *{box-sizing:border-box}body{margin:0;width:330px;padding:18px;background:#111821;color:#edf3f8;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-    h1{font-size:16px;margin:0 0 4px}p{color:#9aa9b8;margin:0 0 14px;font-size:12px}.label{display:block;font-weight:650;margin:10px 0 6px}input{width:100%;padding:10px 11px;border:1px solid #354453;border-radius:9px;background:#0b1118;color:#fff;font:inherit}input:focus{outline:2px solid #4bd7a3;outline-offset:1px}button{width:100%;margin-top:9px;padding:10px;border:0;border-radius:9px;background:#45d9a2;color:#0a2119;font:700 13px system-ui;cursor:pointer}button.secondary{background:#24313e;color:#dbe5ed}.current{margin-top:10px;padding:9px;border:1px solid #283746;border-radius:8px;background:#0c131b;color:#8fa0b0;font-size:10px;overflow-wrap:anywhere}.current strong{display:block;color:#b9c8d5;margin-bottom:3px}.status{min-height:18px;margin-top:10px;color:#94a5b4;font-size:11px;overflow-wrap:anywhere}.status.ok{color:#6fe6af}.status.error{color:#ff8d86}.debug{display:none;white-space:pre-wrap;overflow-wrap:anywhere;max-height:110px;overflow:auto;margin:7px 0 0;padding:8px;border-radius:7px;background:#0a1016;color:#9aabba;font:10px/1.4 ui-monospace,monospace}.tip{border-top:1px solid #283440;padding-top:10px;margin-top:12px;color:#8191a1;font-size:10px}
+    *{box-sizing:border-box}body{margin:0;width:310px;padding:18px;background:#111821;color:#edf3f8;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+    h1{font-size:16px;margin:0 0 6px}p{color:#9aa9b8;margin:0 0 14px;font-size:12px}button{width:100%;padding:10px;border:0;border-radius:9px;background:#45d9a2;color:#0a2119;font:700 13px system-ui;cursor:pointer}.status{min-height:20px;margin-top:11px;color:#94a5b4;font-size:11px;overflow-wrap:anywhere}.status.ok{color:#6fe6af}.status.error{color:#ff8d86}.note{border-top:1px solid #283440;padding-top:10px;margin-top:12px;color:#8191a1;font-size:10px}
   </style>
 </head>
 <body>
   <h1>♟ Chess Analysis Relay</h1>
-  <p>Сервер на компьютере и телефон должны быть в одной сети Wi‑Fi.</p>
-  <form id="form">
-    <label class="label" for="serverUrl">URL сервера</label>
-    <input id="serverUrl" type="url" required placeholder="http://192.168.1.100:8000" autocomplete="url">
-    <button type="submit">Сохранить URL и разрешить доступ</button>
-  </form>
-  <button class="secondary" id="checkButton" type="button">Проверить соединение</button>
-  <div class="current"><strong>Сохранённый URL в chrome.storage</strong><span id="currentUrl">Загрузка…</span></div>
-  <div class="status" id="status" aria-live="polite"></div>
-  <pre class="debug" id="debugDetails"></pre>
-  <div class="tip">Для телефона укажите IPv4-адрес компьютера в локальной сети. Не используйте localhost.</div>
-  <script src="popup.js"></script>
+  <p>Позиции анализируются локальным Stockfish и сохраняются в Supabase (строка id = 1).</p>
+  <button id="checkButton" type="button">Проверить Supabase</button>
+  <div class="status" id="status" aria-live="polite">Нажмите кнопку для проверки доступа к таблице analysis.</div>
+  <div class="note">В расширении нет интерфейса на Chess.com. Проверка читает запись id=1 и ничего не изменяет.</div>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>
